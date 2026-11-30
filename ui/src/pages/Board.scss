@@ -29,6 +29,10 @@
 .tile.tile-port {
   filter: none;
 }
+// Above the land, so the piers reach the coast; below roads and buildings.
+.tile.tile-port {
+  z-index: 1;
+}
 
 // ===== Edges
 .edge {
