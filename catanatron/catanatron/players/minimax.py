@@ -4,6 +4,7 @@ from typing import Any, Literal, Optional
 
 from catanatron.game import Game
 from catanatron.models.player import Player
+from catanatron.players.trade_policy import decide_trade, is_deciding_trade
 from catanatron.players.tree_search_utils import expand_spectrum, list_prunned_actions
 from catanatron.players.value import (
     DEFAULT_WEIGHTS,
@@ -53,6 +54,14 @@ class AlphaBetaPlayer(Player):
         return game.playable_actions
 
     def decide(self, game: Game, playable_actions):
+        if is_deciding_trade(game):
+            value_fn = get_value_fn(
+                self.value_fn_builder_name,
+                self.params.weights,
+                self.value_function if self.use_value_function else None,
+            )
+            return decide_trade(game, self.color, value_fn, playable_actions)
+
         actions = self.get_actions(game)
         if len(actions) == 1:
             return actions[0]

@@ -16,6 +16,7 @@ from catanatron.features import (
     reachability_features,
     resource_hand_features,
 )
+from catanatron.players.trade_policy import decide_trade, is_deciding_trade
 
 TRANSLATE_VARIETY = 4  # i.e. each new resource is like 4 production points
 
@@ -166,6 +167,10 @@ class ValueFunctionPlayer(Player):
     def decide(self, game, playable_actions):
         if len(playable_actions) == 1:
             return playable_actions[0]
+
+        if is_deciding_trade(game):
+            value_fn = get_value_fn(self.value_fn_builder_name, self.params.weights)
+            return decide_trade(game, self.color, value_fn, playable_actions)
 
         epsilon = self.params.epsilon
         if epsilon is not None and game.state.random.random() < epsilon:

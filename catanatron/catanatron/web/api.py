@@ -105,8 +105,11 @@ def post_action_endpoint(game_id):
         game.play_tick()
         upsert_game_state(game)
     else:
-        action = action_from_json(request.json)
-        game.execute(action)
+        try:
+            action = action_from_json(request.json)
+            game.execute(action)
+        except (ValueError, KeyError, IndexError, TypeError) as error:
+            abort(400, description=f"Invalid action: {error}")
         upsert_game_state(game)
 
     return Response(
