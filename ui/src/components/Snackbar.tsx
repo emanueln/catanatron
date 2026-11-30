@@ -1,7 +1,7 @@
 import { IconButton } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import type { GameState } from "../utils/api.types";
-import { humanizeActionRecord } from "../utils/promptUtils";
+import { describeLatest } from "../utils/describeAction";
 
 // No types exported from notistack;
 type SnackbarKey = string | number;
@@ -28,8 +28,15 @@ export function dispatchSnackbar(
   closeSnackbar: (key?: string | number) => void,
   gameState: GameState,
 ) {
+  const last = gameState.action_records[gameState.action_records.length - 1];
+  const tradeFellThrough =
+    last?.[0][1] === "REJECT_TRADE" && !gameState.is_resolving_trade;
+  const message = tradeFellThrough
+    ? "No one accepted your offer"
+    : describeLatest(gameState);
+  if (!message) return;
   enqueueSnackbar(
-    humanizeActionRecord(gameState, gameState.action_records.slice(-1)[0]),
+    message,
     {
       action: snackbarActions(closeSnackbar),
       onClick: () => {

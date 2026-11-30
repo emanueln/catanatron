@@ -1,5 +1,4 @@
 import cn from "classnames";
-import Paper from "@mui/material/Paper";
 
 import "./Tile.scss";
 import brickTile from "../assets/tile_brick.svg";
@@ -8,63 +7,48 @@ import grainTile from "../assets/tile_wheat.svg";
 import lumberTile from "../assets/tile_wood.svg";
 import oreTile from "../assets/tile_ore.svg";
 import woolTile from "../assets/tile_sheep.svg";
-import maritimeTile from "../assets/tile_maritime.svg";
 import { SQRT3, tilePixelVector } from "../utils/coordinates";
 import {
   type Direction,
   type ResourceCard,
   type Tile,
 } from "../utils/api.types";
+import { RESOURCE_INFO } from "../utils/resources";
 
 type NumberTokenProps = {
   number: number;
+  size: number;
   className?: string;
-  style?: Partial<React.CSSProperties>;
   flashing?: boolean;
 };
 
-export function NumberToken({
-  number,
-  className,
-  style,
-  flashing,
-}: NumberTokenProps) {
+const PIPS: Record<number, number> = {
+  2: 1, 12: 1, 3: 2, 11: 2, 4: 3, 10: 3, 5: 4, 9: 4, 6: 5, 8: 5,
+};
+
+export function NumberToken({ number, size, className, flashing }: NumberTokenProps) {
+  const diameter = size * 0.66;
   return (
-    <Paper
-      elevation={3}
+    <div
       className={cn("number-token", className, {
         flashing: flashing,
         "number-token-red": number === 6 || number === 8,
       })}
-      style={style}
+      style={{
+        width: diameter,
+        height: diameter,
+        fontSize: diameter * 0.42,
+      }}
     >
-      <div>{number}</div>
-      <div className="pips">{numberToPips(number)}</div>
-    </Paper>
+      <div className="number">{number}</div>
+      <div className="pips">
+        {Array.from({ length: PIPS[number] ?? 0 }, (_, i) => (
+          <span key={i} />
+        ))}
+      </div>
+    </div>
   );
 }
-
-const numberToPips = (number: number) => {
-  switch (number) {
-    case 2:
-    case 12:
-      return "•";
-    case 3:
-    case 11:
-      return "••";
-    case 4:
-    case 10:
-      return "•••";
-    case 5:
-    case 9:
-      return "••••";
-    case 6:
-    case 8:
-      return "•••••";
-    default:
-      return "";
-  }
-};
 
 const RESOURCES: { [K in ResourceCard]: string } = {
   BRICK: brickTile,
@@ -99,45 +83,40 @@ const calculatePortPosition = (
   return { x, y };
 };
 
-const Port = ({
+function Port({
   resource,
+  size,
   style,
 }: {
   resource: ResourceCard | null;
+  size: number;
   style: Partial<React.CSSProperties>;
-}) => {
-  let ratio;
-  let tile;
-  if (resource !== null && resource in RESOURCES) {
-    ratio = "2:1";
-    tile = RESOURCES[resource];
-  } else {
-    ratio = "3:1";
-    tile = maritimeTile;
-  }
-
+}) {
+  const diameter = size * 0.72;
+  const info = resource ? RESOURCE_INFO[resource] : null;
   return (
     <div
-      className="port"
+      className={cn("port", { generic: !info })}
       style={{
         ...style,
-        backgroundImage: `url("${tile}")`,
-        height: 60,
-        backgroundSize: "contain",
-        width: 52,
-        backgroundRepeat: "no-repeat",
+        width: diameter,
+        height: diameter,
+        fontSize: diameter * 0.26,
+        borderColor: info?.color,
       }}
+      title={info ? `2:1 ${info.label} port` : "3:1 port"}
     >
-      {ratio}
+      <span className="port-icon">{info ? info.icon : "⚓"}</span>
+      <span className="port-ratio">{info ? "2:1" : "3:1"}</span>
     </div>
   );
-};
+}
 
 type TileProps = {
-  center: any;
-  coordinate: any;
+  center: [number, number];
+  coordinate: [number, number, number];
   tile: Tile;
-  size: any;
+  size: number;
   onClick?: React.MouseEventHandler<HTMLDivElement>;
   flashing: boolean;
 };
@@ -158,26 +137,29 @@ export default function Tile({
   let contents;
   let resourceTile;
   if (tile.type === "RESOURCE_TILE") {
-    contents = <NumberToken number={tile.number} flashing={flashing} />;
+    contents = <NumberToken number={tile.number} size={size} flashing={flashing} />;
     resourceTile = RESOURCES[tile.resource];
   } else if (tile.type === "DESERT") {
     resourceTile = desertTile;
   } else if (tile.type === "PORT") {
     const { x, y } = calculatePortPosition(tile.direction, size);
-    contents = <Port resource={tile.resource} style={{ left: x, top: y }} />;
+    contents = (
+      <Port resource={tile.resource} size={size} style={{ left: x, top: y }} />
+    );
   }
 
   return (
     <div
-      key={coordinate}
-      className="tile"
+      className={cn("tile", `tile-${tile.type.toLowerCase()}`, {
+        "robber-target": flashing,
+        clickable: !!onClick && flashing,
+      })}
       style={{
         left: x - w / 2,
         top: y - h / 2,
         width: w,
         height: h,
-        backgroundImage: `url("${resourceTile}")`,
-        backgroundSize: "contain",
+        backgroundImage: resourceTile ? `url("${resourceTile}")` : undefined,
       }}
       onClick={onClick}
     >

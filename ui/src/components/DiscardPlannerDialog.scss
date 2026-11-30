@@ -2,20 +2,20 @@
 
 .discard-planner {
   .MuiPaper-root {
-    background-color: #1a1a1a;
-    color: #e0e0e0;
-    border-radius: 8px;
-    border: 1px solid #333;
-    box-shadow: 0 0 10px rgba(0, 150, 255, 0.05);
+    background-color: variables.$parchment;
+    color: variables.$ink;
+    border-radius: 16px;
+    border: 1px solid variables.$parchment-edge;
   }
 
   .MuiDialogTitle-root {
     text-align: center;
-    background-color: #222;
+    background-color: variables.$parchment-dark;
     padding: 12px 20px;
     font-size: 1.1rem;
-    font-weight: bold;
-    border-bottom: 1px solid #333;
+    font-family: variables.$display-font;
+    font-weight: 800;
+    border-bottom: 1px solid variables.$parchment-edge;
   }
 
   .MuiDialogContent-root {
@@ -58,32 +58,34 @@
     min-height: 54px;
     font-size: 0.9rem;
     text-transform: none;
-    background-color: #2a2a2a;
-    border-radius: 4px;
-    transition: all 0.3s ease;
-    border: 1px solid #444;
+    background-color: #fffaf0;
+    color: variables.$ink;
+    border-radius: 10px;
+    transition: all 0.2s ease;
+    border: 1px solid variables.$parchment-edge;
+    box-shadow: none;
     overflow: hidden;
     position: relative;
 
     &:hover,
     &:focus {
-      background-color: #222;
+      background-color: variables.$parchment-dark;
     }
 
     .wood {
-      color: #009b00;
+      color: variables.$wood;
     }
     .brick {
-      color: #ff0000;
+      color: #a5462a;
     }
     .wheat {
-      color: #ba9202;
+      color: #a9801c;
     }
     .sheep {
-      color: #3eda58;
+      color: #5e8f35;
     }
     .ore {
-      color: #b0b0b0;
+      color: #565e69;
     }
 
     .resource-name {
@@ -91,27 +93,27 @@
     }
 
     .resource-meta {
-      color: #c7c7c7;
+      color: variables.$ink-soft;
       font-size: 0.75rem;
     }
   }
 
   .MuiDialogActions-root {
-    background-color: #222;
+    background-color: variables.$parchment-dark;
     padding: 12px 20px;
-    border-top: 1px solid #333;
+    border-top: 1px solid variables.$parchment-edge;
   }
 
   .cancel-button {
-    color: #0099ff;
+    color: #a5462a;
     font-weight: bold;
 
     &:hover {
-      background-color: rgba(0, 153, 255, 0.1);
+      background-color: rgb(165 70 42 / 10%);
     }
   }
 
   .clear-button {
-    color: #c7c7c7;
+    color: variables.$ink-soft;
   }
 }

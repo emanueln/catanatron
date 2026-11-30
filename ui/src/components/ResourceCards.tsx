@@ -1,17 +1,35 @@
-import { Paper } from "@mui/material";
+import cn from "classnames";
 import { type PlayerState } from "../utils/api.types";
 import { type Card } from "../utils/api.types";
+import { RESOURCE_INFO, RESOURCE_ORDER } from "../utils/resources";
 
 // TODO - do we need to split the SCSS for this component?
 import "./PlayerStateBox.scss";
 
-export default function ResourceCards({ playerState, playerKey }: { playerState: PlayerState; playerKey: string }) {
+const DEV_CARDS: { card: Card; short: string; label: string; icon: string }[] = [
+  { card: "KNIGHT", short: "Knight", label: "Knight", icon: "⚔️" },
+  { card: "VICTORY_POINT", short: "VP", label: "Victory Point", icon: "⭐" },
+  { card: "MONOPOLY", short: "Monopoly", label: "Monopoly", icon: "💰" },
+  { card: "YEAR_OF_PLENTY", short: "Plenty", label: "Year of Plenty", icon: "🎁" },
+  { card: "ROAD_BUILDING", short: "Roads", label: "Road Building", icon: "🛤️" },
+];
+
+export default function ResourceCards({
+  playerState,
+  playerKey,
+  compact = false,
+}: {
+  playerState: PlayerState;
+  playerKey: string;
+  compact?: boolean;
+}) {
   const amount = (card: Card) => playerState[`${playerKey}_${card}_IN_HAND`];
 
   // Seen from another seat, this hand arrives as two counts instead of cards.
   if (amount("WOOD") === undefined) {
     return (
       <FaceDownCards
+        compact={compact}
         resources={playerState[`${playerKey}_NUM_RESOURCES_IN_HAND`] ?? 0}
         developments={
           playerState[`${playerKey}_NUM_DEVELOPMENT_CARDS_IN_HAND`] ?? 0
@@ -20,89 +38,36 @@ export default function ResourceCards({ playerState, playerKey }: { playerState:
     );
   }
 
+  const resources = RESOURCE_ORDER.filter((r) => amount(r) > 0);
+  const devs = DEV_CARDS.filter(({ card }) => amount(card) > 0);
   return (
-    <div className="resource-cards" title="Resource Cards">
-      {amount("WOOD") !== 0 && (
-        <div className="wood-cards center-text card">
-          <Paper>{amount("WOOD")}</Paper>
-        </div>
+    <div className={cn("resource-cards", { compact })} title="Cards in hand">
+      {resources.length === 0 && devs.length === 0 && (
+        <span className="empty-hand">No cards</span>
       )}
-      {amount("BRICK") !== 0 && (
-        <div className="brick-cards center-text card">
-          <Paper>{amount("BRICK")}</Paper>
-        </div>
-      )}
-      {amount("SHEEP") !== 0 && (
-        <div className="sheep-cards center-text card">
-          <Paper>{amount("SHEEP")}</Paper>
-        </div>
-      )}
-      {amount("WHEAT") !== 0 && (
-        <div className="wheat-cards center-text card">
-          <Paper>{amount("WHEAT")}</Paper>
-        </div>
-      )}
-      {amount("ORE") !== 0 && (
-        <div className="ore-cards center-text card">
-          <Paper>{amount("ORE")}</Paper>
-        </div>
-      )}
-      <div className="separator"></div>
-      {amount("VICTORY_POINT") !== 0 && (
+      {resources.map((r) => (
         <div
-          className="dev-cards center-text card"
-          title={amount("VICTORY_POINT") + " Victory Point Card(s)"}
+          key={r}
+          className={`card resource-card ${r.toLowerCase()}`}
+          style={{ background: RESOURCE_INFO[r].color }}
+          title={`${amount(r)} ${RESOURCE_INFO[r].label}`}
         >
-          <Paper>
-            <span>{amount("VICTORY_POINT")}</span>
-            <span>VP</span>
-          </Paper>
+          <span className="card-icon">{RESOURCE_INFO[r].icon}</span>
+          <span className="card-count">{amount(r)}</span>
         </div>
-      )}
-      {amount("KNIGHT") !== 0 && (
+      ))}
+      {devs.length > 0 && resources.length > 0 && <div className="separator" />}
+      {devs.map(({ card, short, label, icon }) => (
         <div
-          className="dev-cards center-text card"
-          title={amount("KNIGHT") + " Knight Card(s)"}
+          key={card}
+          className="card dev-card"
+          title={`${amount(card)} ${label} card(s)`}
         >
-          <Paper>
-            <span>{amount("KNIGHT")}</span>
-            <span>KN</span>
-          </Paper>
+          <span className="card-icon">{icon}</span>
+          <span className="card-count">{amount(card)}</span>
+          {!compact && <span className="card-label">{short}</span>}
         </div>
-      )}
-      {amount("MONOPOLY") !== 0 && (
-        <div
-          className="dev-cards center-text card"
-          title={amount("MONOPOLY") + " Monopoly Card(s)"}
-        >
-          <Paper>
-            <span>{amount("MONOPOLY")}</span>
-            <span>MO</span>
-          </Paper>
-        </div>
-      )}
-      {amount("YEAR_OF_PLENTY") !== 0 && (
-        <div
-          className="dev-cards center-text card"
-          title={amount("YEAR_OF_PLENTY") + " Year of Plenty Card(s)"}
-        >
-          <Paper>
-            <span>{amount("YEAR_OF_PLENTY")}</span>
-            <span>YP</span>
-          </Paper>
-        </div>
-      )}
-      {amount("ROAD_BUILDING") !== 0 && (
-        <div
-          className="dev-cards center-text card"
-          title={amount("ROAD_BUILDING") + " Road Building Card(s)"}
-        >
-          <Paper>
-            <span>{amount("ROAD_BUILDING")}</span>
-            <span>RB</span>
-          </Paper>
-        </div>
-      )}
+      ))}
     </div>
   );
 }
@@ -110,30 +75,34 @@ export default function ResourceCards({ playerState, playerKey }: { playerState:
 function FaceDownCards({
   resources,
   developments,
+  compact,
 }: {
   resources: number;
   developments: number;
+  compact: boolean;
 }) {
   return (
-    <div className="resource-cards" title="Resource Cards">
+    <div className={cn("resource-cards", { compact })} title="Cards in hand">
       {resources !== 0 && (
         <div
-          className="hidden-cards center-text card"
-          title={resources + " Resource Card(s), face down"}
+          className="card facedown-card"
+          title={resources + " resource card(s), face down"}
         >
-          <Paper>{resources}</Paper>
+          <span className="card-icon">🂠</span>
+          <span className="card-count">{resources}</span>
         </div>
       )}
       {developments !== 0 && (
         <div
-          className="dev-cards center-text card"
-          title={developments + " Development Card(s), face down"}
+          className="card dev-card"
+          title={developments + " development card(s), face down"}
         >
-          <Paper>
-            <span>{developments}</span>
-            <span>DEV</span>
-          </Paper>
+          <span className="card-icon">📜</span>
+          <span className="card-count">{developments}</span>
         </div>
+      )}
+      {resources === 0 && developments === 0 && !compact && (
+        <span className="empty-hand">No cards</span>
       )}
     </div>
   );

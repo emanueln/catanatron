@@ -1,55 +1,50 @@
 @use "../variables.scss";
 
-.MuiToolbar-root {
-  background: variables.$black;
-}
-
-h6.MuiTypography-h6 {
-  font-family: "Bungee Inline", sans-serif;
-}
-
-@media (min-width: 600px) {
-  #root .snackbar-container {
-    display: none;
-  }
-}
-
-// For Snackbar
+// For Snackbar: a small parchment toast over the top of the board.
 #root .snackbar-container {
   z-index: 1200;
   left: 50% !important;
-  bottom: 0px;
+  right: auto !important;
+  top: 52px !important;
+  bottom: auto !important;
   transform: translateX(-50%);
-  max-width: variables.$sm-breakpoint;
-  width: 100%;
-  .MuiCollapse-container {
-    padding: 0 10px;
-    width: 100%;
-    .MuiCollapse-wrapper {
-      margin-top: 10px;
-      margin-bottom: 10px;
-      height: 60px;
-      padding: 0;
+  width: auto;
+  max-width: min(92vw, 520px);
+  pointer-events: none;
 
-      > div > div {
-        height: 100%;
-
-        > div {
-          height: 100%;
-        }
-      }
-    }
+  .notistack-MuiContent,
+  .SnackbarContent-root,
+  .SnackbarItem-contentRoot,
+  .MuiPaper-root {
+    pointer-events: auto;
+    background: variables.$parchment;
+    color: variables.$ink;
+    font-family: variables.$body-font;
+    font-weight: 700;
+    border: 1px solid variables.$parchment-edge;
+    border-radius: 999px;
+    padding: 2px 8px 2px 18px;
+    min-width: 0;
+    box-shadow: 0 6px 16px rgb(0 0 0 / 30%);
+    flex-wrap: nowrap;
   }
 }
 
 main {
   .logo {
-    margin: 5px 20px 0 20px;
+    margin: 6px 20px 0;
+    height: 32px;
     text-align: center;
+    color: #fff8ec;
+    font-size: 1.5rem;
+    text-shadow: 0 2px 0 rgb(0 0 0 / 30%);
   }
 
-  background: variables.$black;
-  color: white;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgb(255 255 255 / 14%), transparent 60%),
+    repeating-radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0%) 0 22px, rgb(255 255 255 / 3%) 22px 24px),
+    linear-gradient(180deg, variables.$sea 0%, variables.$sea-deep 100%);
+  color: variables.$ink;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -72,9 +67,9 @@ main {
 
 .board-container {
   .react-transform-wrapper {
-      height: 100%;
-      width: 100%;
-    }
+    height: 100%;
+    width: 100%;
+  }
   .react-transform-component {
     height: 100%;
     width: 100%;
@@ -90,6 +85,7 @@ main {
     opacity: 0;
     height: 100%;
     width: 100%;
+    transition: opacity 0.3s;
   }
   .board.show {
     opacity: 1;

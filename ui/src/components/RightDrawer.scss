@@ -1,11 +1,8 @@
 @use "../variables.scss";
 
-$dark-divider: rgb(0 0 0 / 80%);
-
 .right-drawer {
   .drawer-content {
     padding: variables.$sm-gutter;
-
     display: flex;
     flex-direction: column;
     gap: variables.$sm-gutter;
@@ -13,11 +10,24 @@ $dark-divider: rgb(0 0 0 / 80%);
 
   .MuiDrawer-paper {
     width: 280px;
-    background: variables.$dark-gray;
-    color: white;
+    background: linear-gradient(180deg, #6b4423, #5a381c);
+    border-left: 3px solid #3f2812;
+    color: variables.$ink;
   }
 
   .MuiDivider-root {
-    background: $dark-divider;
+    display: none;
+  }
+
+  .analysis-box {
+    @include variables.parchment-panel;
+    padding: 12px;
+    h2,
+    .MuiTypography-root {
+      font-family: variables.$display-font;
+      font-weight: 800;
+      font-size: 1rem;
+      margin-top: 0;
+    }
   }
 }

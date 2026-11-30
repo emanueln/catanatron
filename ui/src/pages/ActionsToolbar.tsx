@@ -9,8 +9,9 @@ import memoize from "fast-memoize";
 import { Button } from "@mui/material";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
-import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
-import BuildIcon from "@mui/icons-material/Build";
+import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
+import HomeWorkIcon from "@mui/icons-material/HomeWork";
+import CasinoIcon from "@mui/icons-material/Casino";
 import NavigateNextIcon from "@mui/icons-material/NavigateNext";
 import MenuItem from "@mui/material/MenuItem";
 import ClickAwayListener from "@mui/material/ClickAwayListener";
@@ -18,7 +19,7 @@ import Grow from "@mui/material/Grow";
 import Paper from "@mui/material/Paper";
 import Popper from "@mui/material/Popper";
 import MenuList from "@mui/material/MenuList";
-import SimCardIcon from "@mui/icons-material/SimCard";
+import StyleIcon from "@mui/icons-material/Style";
 import { useParams } from "react-router-dom";
 
 import Hidden from "../components/Hidden";
@@ -26,12 +27,24 @@ import Prompt from "../components/Prompt";
 import ResourceCards from "../components/ResourceCards";
 import ResourceSelector from "../components/ResourceSelector";
 import DiscardPlannerDialog from "../components/DiscardPlannerDialog";
+import TradeDialog from "../components/TradeDialog";
 import { store } from "../store";
 import ACTIONS from "../actions";
-import type { GameAction, ResourceCard } from "../utils/api.types"; // Add GameState to the import, adjust path if needed
+import type {
+  Color,
+  ConfirmTradeAction,
+  GameAction,
+  GameState,
+  ResourceCard,
+} from "../utils/api.types";
 import { getHumanColor, playerKey } from "../utils/stateUtils";
 import { postAction } from "../utils/apiClient";
-import { humanizeTradeAction } from "../utils/promptUtils";
+import {
+  colorName,
+  describeCounts,
+  freqdeckToCounts,
+  PLAYER_COLOR_HEX,
+} from "../utils/resources";
 import { useDiscardBatchSubmission } from "../hooks/useDiscardBatchSubmission";
 
 import "./ActionsToolbar.scss";
@@ -56,6 +69,7 @@ function PlayButtons() {
   const { enqueueSnackbar, closeSnackbar } = useSnackbar();
   const [resourceSelectorOpen, setResourceSelectorOpen] = useState(false);
   const [discardPlannerOpen, setDiscardPlannerOpen] = useState(false);
+  const [tradeOpen, setTradeOpen] = useState(false);
   const { isSubmitting, submitDiscardBatch } = useDiscardBatchSubmission();
 
   const carryOutAction = useCallback(
@@ -265,21 +279,19 @@ function PlayButtons() {
     },
   ];
 
-  const tradeActions = gameState.current_playable_actions.filter(
-    (action) => action[1] === "MARITIME_TRADE",
+  const hasRolled = !!gameState.player_state[`${key}_HAS_ROLLED`];
+  const canTrade =
+    gameState.current_prompt === "PLAY_TURN" &&
+    hasRolled &&
+    !gameState.is_initial_build_phase;
+  const postTradeAction = useCallback(
+    async (action: GameAction) => {
+      const nextState = await postAction(gameId, action);
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextState });
+      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextState);
+    },
+    [gameId, dispatch, enqueueSnackbar, closeSnackbar],
   );
-  const tradeItems = React.useMemo(() => {
-    const items = tradeActions.map((action) => {
-      const label = humanizeTradeAction(action);
-      return {
-        label: label,
-        disabled: false,
-        onClick: carryOutAction(action),
-      };
-    });
-
-    return items.sort((a, b) => a.label.localeCompare(b.label));
-  }, [tradeActions, carryOutAction]);
 
   const setIsMovingRobber = useCallback(() => {
     dispatch({ type: ACTIONS.SET_IS_MOVING_ROBBER });
@@ -289,29 +301,30 @@ function PlayButtons() {
   return (
     <>
       <OptionsButton
-        disabled={playableDevCardTypes.size === 0 || isPlayingDevCard}
-        menuListId="use-menu-list"
-        icon={<SimCardIcon />}
-        items={useItems}
-      >
-        Use
-      </OptionsButton>
-      <OptionsButton
         disabled={buildActionTypes.size === 0 || isPlayingDevCard}
         menuListId="build-menu-list"
-        icon={<BuildIcon />}
+        icon={<HomeWorkIcon />}
         items={buildItems}
       >
-        Buy
+        Build
       </OptionsButton>
       <OptionsButton
-        disabled={tradeItems.length === 0 || isPlayingDevCard}
-        menuListId="trade-menu-list"
-        icon={<AccountBalanceIcon />}
-        items={tradeItems}
+        disabled={playableDevCardTypes.size === 0 || isPlayingDevCard}
+        menuListId="use-menu-list"
+        icon={<StyleIcon />}
+        items={useItems}
+      >
+        Dev card
+      </OptionsButton>
+      <Button
+        variant="contained"
+        color="secondary"
+        disabled={!canTrade || isPlayingDevCard}
+        startIcon={<SwapHorizIcon />}
+        onClick={() => setTradeOpen(true)}
       >
         Trade
-      </OptionsButton>
+      </Button>
       <Button
         disabled={
           gameState.is_initial_build_phase ||
@@ -320,7 +333,8 @@ function PlayButtons() {
         }
         variant="contained"
         color="primary"
-        startIcon={<NavigateNextIcon />}
+        className="main-action"
+        startIcon={isRoll ? <CasinoIcon /> : <NavigateNextIcon />}
         onClick={
           isDiscard
             ? handleOpenDiscardPlanner
@@ -334,14 +348,14 @@ function PlayButtons() {
         }
       >
         {isDiscard
-          ? "DISCARD"
+          ? "Discard"
           : isMoveRobber
-            ? "ROB"
+            ? "Move robber"
             : isPlayingYearOfPlenty || isPlayingMonopoly
-              ? "SELECT"
+              ? "Select"
               : isRoll
-                ? "ROLL"
-                : "END"}
+                ? "Roll"
+                : "End turn"}
       </Button>
       <ResourceSelector
         open={resourceSelectorOpen}
@@ -354,6 +368,13 @@ function PlayButtons() {
         onSelect={handleResourceSelection}
         mode={isPlayingMonopoly ? "monopoly" : "yearOfPlenty"}
       />
+      <TradeDialog
+        open={tradeOpen}
+        onClose={() => setTradeOpen(false)}
+        gameState={gameState}
+        humanColor={humanColor}
+        onAction={postTradeAction}
+      />
       <DiscardPlannerDialog
         open={discardPlannerOpen}
         onClose={() => setDiscardPlannerOpen(false)}
@@ -363,6 +384,71 @@ function PlayButtons() {
         submitting={isSubmitting}
       />
     </>
+  );
+}
+
+/** Shown to the offering player once the bots have answered. */
+function TradeResponses({ gameState }: { gameState: GameState }) {
+  const { gameId } = useParams();
+  const { dispatch } = useContext(store);
+  const { enqueueSnackbar, closeSnackbar } = useSnackbar();
+  const [busy, setBusy] = useState(false);
+  const trade = gameState.current_trade;
+  const confirms = gameState.current_playable_actions.filter(
+    (a): a is ConfirmTradeAction => a[1] === "CONFIRM_TRADE",
+  );
+  const cancel = gameState.current_playable_actions.find(
+    (a) => a[1] === "CANCEL_TRADE",
+  );
+  const run = async (action: GameAction) => {
+    if (!gameId) return;
+    setBusy(true);
+    try {
+      const nextState = await postAction(gameId, action);
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextState });
+      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextState);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="trade-responses">
+      <div className="trade-summary">
+        <span>
+          Your offer: <b>{describeCounts(freqdeckToCounts(trade.slice(0, 5)))}</b>
+          {" for "}
+          <b>{describeCounts(freqdeckToCounts(trade.slice(5, 10)))}</b>
+        </span>
+        <span className="trade-accepted">
+          Accepted by {confirms.map((a) => colorName(a[2][10] as Color)).join(", ")}
+        </span>
+      </div>
+      <div className="trade-buttons">
+        {confirms.map((a) => {
+          const partner = a[2][10] as Color;
+          return (
+            <Button
+              key={partner}
+              variant="contained"
+              disabled={busy}
+              className="partner-btn"
+              style={{
+                background: PLAYER_COLOR_HEX[partner],
+                color: partner === "WHITE" ? "#3a2a1a" : "#fff",
+              }}
+              onClick={() => run(a)}
+            >
+              Trade with {colorName(partner)}
+            </Button>
+          );
+        })}
+        {cancel && (
+          <Button variant="outlined" color="inherit" disabled={busy} onClick={() => run(cancel)}>
+            Call off
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -420,9 +506,13 @@ export default function ActionsToolbar({
         </Hidden>
       </div>
       <div className="actions-toolbar">
-        {!(botsTurn || gameState.winning_color) && !replayMode && (
-          <PlayButtons />
-        )}
+        {!(botsTurn || gameState.winning_color) &&
+          !replayMode &&
+          (gameState.current_prompt === "DECIDE_ACCEPTEES" ? (
+            <TradeResponses gameState={gameState} />
+          ) : (
+            <PlayButtons />
+          ))}
         {(botsTurn || gameState.winning_color) && (
           <Prompt gameState={gameState} isBotThinking={isBotThinking} />
         )}

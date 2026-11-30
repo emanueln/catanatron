@@ -1,87 +1,173 @@
 @use "../variables.scss";
 
 .resource-cards {
-  height: 40px;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+  min-height: 52px;
 
-  margin-bottom: variables.$sm-gutter;
+  .empty-hand {
+    color: variables.$ink-soft;
+    font-size: 0.85rem;
+    font-style: italic;
+  }
 
   .card {
-    border-radius: 4px;
-    div {
-      background: #151313;
-      color: white;
+    position: relative;
+    width: 40px;
+    height: 54px;
+    border-radius: 7px;
+    border: 2px solid #fff8ec;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 25%), 0 3px 6px rgb(0 0 0 / 25%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    user-select: none;
 
-      width: 21px;
-      height: 36px;
-
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.8rem;
-      font-weight: bold;
-      position: relative;
+    .card-icon {
+      font-size: 1.35rem;
+      line-height: 1;
+      filter: drop-shadow(0 1px 1px rgb(0 0 0 / 30%));
+    }
+    .card-count {
+      position: absolute;
+      right: -7px;
+      top: -7px;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 10px;
+      background: variables.$ink;
+      color: #fff8ec;
+      font-size: 0.75rem;
+      font-weight: 800;
+      line-height: 20px;
+      text-align: center;
+      border: 1.5px solid #fff8ec;
+    }
+    .card-label {
+      font-size: 0.55rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      margin-top: 2px;
+      letter-spacing: 0.02em;
     }
   }
-  .wood-cards {
-    background: variables.$wood;
+
+  .dev-card {
+    background: linear-gradient(160deg, #7a4fa0, #573677);
   }
-  .brick-cards {
-    background: variables.$brick;
+  .facedown-card {
+    background: repeating-linear-gradient(45deg, #8a5a32 0 6px, #7a4e2a 6px 12px);
   }
-  .wheat-cards {
-    background: variables.$wheat;
+  .separator {
+    width: 1px;
+    align-self: stretch;
+    background: rgb(0 0 0 / 15%);
+    margin: 4px 2px;
   }
-  .sheep-cards {
-    background: variables.$darker-sheep;
-  }
-  .ore-cards {
-    background: variables.$ore;
-  }
-  .dev-cards {
-    background: purple;
-    div {
-      font-size: 0.7rem;
+
+  &.compact {
+    min-height: 0;
+    gap: 9px;
+    padding-top: 6px;
+    .card {
+      width: 28px;
+      height: 38px;
+      border-radius: 5px;
+      .card-icon {
+        font-size: 0.95rem;
+      }
+      .card-count {
+        min-width: 17px;
+        height: 17px;
+        line-height: 17px;
+        font-size: 0.65rem;
+        right: -8px;
+        top: -6px;
+      }
     }
   }
-  // A hand seen from another seat: countable, not readable.
-  .hidden-cards {
-    background: #6b6b6b;
-  }
-}
-
-.center-text {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-
-  width: 25px;
-  height: 40px;
 }
 
 .player-state-box {
-  padding: variables.$sm-gutter;
+  @include variables.parchment-panel;
+  margin: 8px 10px;
+  padding: 10px 12px 8px;
+  border-left: 6px solid var(--player-color);
+  transition: box-shadow 0.2s;
 
-  max-width: variables.$sm-breakpoint;
-  margin: 0 auto;
-  width: 100%;
+  &.current {
+    box-shadow: 0 0 0 3px rgb(255 255 255 / 75%), 0 2px 0 variables.$parchment-edge,
+      0 8px 20px rgb(0 0 0 / 25%);
+  }
+
+  .player-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .player-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: var(--player-color);
+    border: 1.5px solid #2a1d12;
+  }
+  .player-name {
+    font-weight: 800;
+    font-size: 1rem;
+    small {
+      font-weight: 600;
+      color: variables.$ink-soft;
+    }
+  }
+  .turn-badge {
+    font-size: 0.65rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    background: variables.$ink;
+    color: #fff8ec;
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+  .vp-badge {
+    margin-left: auto;
+    font-family: variables.$display-font;
+    font-weight: 800;
+    font-size: 1.35rem;
+    small {
+      font-family: variables.$body-font;
+      font-size: 0.65rem;
+      margin-left: 2px;
+      color: variables.$ink-soft;
+    }
+  }
 
   .scores {
     display: flex;
-    justify-content: space-between;
-  }
-
-  .num-knights,
-  .num-roads,
-  .victory-points {
-    flex-direction: column;
-    width: 50px;
-    height: 40px;
-  }
-
-  .bold {
-    font-weight: bold;
+    gap: 14px;
+    margin-top: 6px;
+    font-size: 0.85rem;
+    color: variables.$ink-soft;
+    .stat em {
+      font-style: normal;
+      font-size: 0.65rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      margin-left: 6px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: #e9c75b;
+      color: variables.$ink;
+    }
+    .earned {
+      color: variables.$ink;
+      font-weight: 800;
+    }
   }
 }

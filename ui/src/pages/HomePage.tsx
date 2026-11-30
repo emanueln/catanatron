@@ -28,10 +28,15 @@ const PLAYER_COLORS = ["RED", "BLUE", "ORANGE", "WHITE"] as const;
 export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [mapTemplate, setMapTemplate] = useState<MapTemplate>("BASE");
-  const [vpsToWin, setVpsToWin] = useState(15);
-  const [discardLimit, setDiscardLimit] = useState(9);
+  const [vpsToWin, setVpsToWin] = useState(10);
+  const [discardLimit, setDiscardLimit] = useState(7);
   const [friendlyRobber, setFriendlyRobber] = useState(true);
-  const [players, setPlayers] = useState<PlayerKey[]>(["HUMAN", "CATANATRON"]);
+  const [players, setPlayers] = useState<PlayerKey[]>([
+    "HUMAN",
+    "CATANATRON",
+    "CATANATRON",
+    "CATANATRON",
+  ]);
   const [available, setAvailable] = useState<PlayerEntry[]>([]);
   const navigate = useNavigate();
 

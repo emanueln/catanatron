@@ -85,7 +85,7 @@ function GameScreen({ replayMode }: { replayMode: boolean }) {
       <main>
         <GridLoader
           className="loader"
-          color="#000000"
+          color="#fff8ec"
           size={100}
         />
       </main>

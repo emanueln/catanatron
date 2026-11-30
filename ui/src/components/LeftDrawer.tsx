@@ -1,14 +1,14 @@
-import React, { useCallback, useContext } from "react";
+import { useCallback, useContext } from "react";
 import cn from "classnames";
 import SwipeableDrawer from "@mui/material/SwipeableDrawer";
-import Divider from "@mui/material/Divider";
 import Drawer from "@mui/material/Drawer";
 
 import Button from "@mui/material/Button";
 
 import Hidden from "./Hidden";
 import PlayerStateBox from "./PlayerStateBox";
-import { humanizeActionRecord } from "../utils/promptUtils";
+import { describeActionRecord } from "../utils/describeAction";
+import { PLAYER_COLOR_HEX } from "../utils/resources";
 import { store } from "../store";
 import ACTIONS from "../actions";
 import { getHumanColor, playerKey } from "../utils/stateUtils";
@@ -36,46 +36,62 @@ function PerspectiveToggle({ gameState }: { gameState: GameState }) {
       }
       title={
         seated
-          ? "Showing only what your seat can see"
-          : "Showing every hand, as a spectator"
+          ? "Bot hands are hidden. Click to show every hand."
+          : "Every hand is face up. Click to hide the bots' hands."
       }
     >
-      {seated ? `Playing as ${humanColor}` : "Spectating"}
+      {seated ? "🙈 Bot hands hidden" : "👁 All hands visible"}
     </Button>
   );
 }
 
 function DrawerContent({ gameState }: { gameState: GameState }) {
+  const humanColor = getHumanColor(gameState);
   const playerSections = gameState.colors.map((color) => {
     const key = playerKey(gameState, color);
     return (
-      <React.Fragment key={color}>
-        <PlayerStateBox
-          playerState={gameState.player_state}
-          playerKey={key}
-          color={color}
-        />
-        <Divider />
-      </React.Fragment>
+      <PlayerStateBox
+        key={color}
+        playerState={gameState.player_state}
+        playerKey={key}
+        color={color}
+        isYou={color === humanColor}
+        isCurrent={color === gameState.current_color && !gameState.winning_color}
+      />
     );
   });
 
   return (
     <>
-      <PerspectiveToggle gameState={gameState} />
+      <div className="drawer-title">
+        <span>Players</span>
+        <PerspectiveToggle gameState={gameState} />
+      </div>
       {playerSections}
+      <div className="drawer-title">
+        <span>Game log</span>
+      </div>
       <div className="log">
         {gameState.action_records
           .slice()
           .reverse()
-          .map((actionRecord, i) => (
-            <div
-              key={i}
-              className={cn("action foreground", actionRecord[0][0])}
-            >
-              {humanizeActionRecord(gameState, actionRecord)}
-            </div>
-          ))}
+          .map((actionRecord, i) => {
+            const { color, who, text } = describeActionRecord(
+              gameState,
+              actionRecord,
+            );
+            return (
+              <div key={i} className={cn("action", actionRecord[0][1].toLowerCase())}>
+                <span
+                  className="log-dot"
+                  style={{ background: PLAYER_COLOR_HEX[color] }}
+                />
+                <span>
+                  <strong>{who}</strong> {text}
+                </span>
+              </div>
+            );
+          })}
       </div>
     </>
   );

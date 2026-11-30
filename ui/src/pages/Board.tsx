@@ -14,7 +14,7 @@ import "./Board.scss";
  * Math comes from https://www.redblobgames.com/grids/hexagons/.
  */
 function computeDefaultSize(divWidth: number, divHeight: number): number {
-  const numLevels = 6; // 3 rings + 1/2 a tile for the outer water ring
+  const numLevels = 6.8; // 3 land rings + room for the port tokens out at sea
   // divHeight = numLevels * (3h/4) + (h/4), implies:
   const maxSizeThatRespectsHeight = (4 * divHeight) / (3 * numLevels + 1) / 2;
   const correspondingWidth = SQRT3 * maxSizeThatRespectsHeight;

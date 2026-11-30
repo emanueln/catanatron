@@ -5,17 +5,41 @@ $lg-breakpoint: 1280px;
 
 $sm-gutter: 10px;
 
-$black: #030000;
-$dark-gray: #151313;
+// ===== Tabletop palette
+$sea: #2d6a9f;
+$sea-deep: #1d4c78;
+$parchment: #f5ecd7;
+$parchment-dark: #e8dbbb;
+$parchment-edge: #cdb98b;
+$ink: #3a2a1a;
+$ink-soft: #6b5640;
+$wood-frame: #6b4423;
 
-$blue: #2278ff;
-$red: #fe0400;
-$orange: #ffa500;
-$white: white;
+// Legacy names still used around the app
+$black: $sea-deep;
+$dark-gray: $ink;
 
-$wood: #119822;
-$brick: #cc0300;
-$wheat: #fac60c;
-$sheep: #87ff65;
-$darker-sheep: #72cf57;
-$ore: #616166;
+// Player colors
+$blue: #2f6fd6;
+$red: #d0382b;
+$orange: #ee8a1c;
+$white: #f7f5ee;
+
+// Resources
+$wood: #3d7a37;
+$brick: #c8693f;
+$wheat: #e2b83e;
+$sheep: #8fc356;
+$darker-sheep: #74a843;
+$ore: #8b939d;
+
+$display-font: "Cinzel", Georgia, serif;
+$body-font: "Nunito", "Roboto", sans-serif;
+
+@mixin parchment-panel {
+  background: $parchment;
+  color: $ink;
+  border: 1px solid $parchment-edge;
+  border-radius: 12px;
+  box-shadow: 0 2px 0 $parchment-edge, 0 8px 20px rgb(0 0 0 / 22%);
+}

@@ -1,15 +1,18 @@
 @use "../variables.scss";
 
 .state-summary {
-  height: 60px;
-  width: 100%;
-  max-width: variables.$sm-breakpoint;
+  @include variables.parchment-panel;
+  min-height: 70px;
+  width: calc(100% - 2 * #{variables.$sm-gutter});
+  max-width: 640px;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: variables.$sm-gutter;
-  padding: variables.$sm-gutter;
+  padding: 6px variables.$sm-gutter;
+  border-radius: 14px 14px 0 0;
+  border-bottom: none;
 
   .MuiButton-root {
     flex-shrink: 0;
@@ -18,52 +21,102 @@
   .resource-cards {
     flex: 1;
     min-width: 0;
+    padding-top: 6px;
   }
 
   .open-drawer-btn {
-    color: white;
+    color: variables.$ink;
     min-width: 0;
   }
 }
 
-$btn-height: 60px;
+$btn-height: 56px;
 .actions-toolbar {
-  height: $btn-height + 2 * variables.$sm-gutter;
-  width: 100%;
-  max-width: variables.$sm-breakpoint;
-  margin-left: auto;
-  margin-right: auto;
+  width: calc(100% - 2 * #{variables.$sm-gutter});
+  max-width: 640px;
+  min-height: $btn-height + 2 * variables.$sm-gutter;
+  margin: 0 auto variables.$sm-gutter;
   padding: variables.$sm-gutter;
   display: flex;
   justify-content: space-between;
   gap: variables.$sm-gutter;
+  background: linear-gradient(180deg, #7a4e2a, #5f3c1e);
+  border: 1px solid #3f2812;
+  border-radius: 0 0 14px 14px;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 25%);
 
-  button {
-    min-width: 60px;
-    width: 100px;
+  > .MuiButton-root,
+  > .prompt {
+    flex: 1;
+  }
+
+  .MuiButton-root {
+    min-width: 0;
+    height: $btn-height;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    font-size: 0.78rem;
+    line-height: 1.1;
+    text-transform: none;
+    white-space: nowrap;
+    padding-left: 4px;
+    padding-right: 4px;
+
+    .MuiButton-startIcon {
+      margin: 0;
+    }
+    &.Mui-disabled {
+      background: rgb(255 255 255 / 12%);
+      color: rgb(255 248 236 / 45%);
+    }
+  }
+
+  .main-action {
+    flex: 1.4;
+    font-size: 0.95rem;
+  }
+
+  .prompt {
     height: $btn-height;
   }
 
-  .confirm-btn {
-    width: 100%;
-  }
-
   .action-popover {
-    z-index: 1;
-
+    z-index: 5;
     overflow: auto;
     max-height: calc(100% - #{$btn-height});
     margin-bottom: 10px;
   }
 
-  .MuiButton-label {
+  // ===== Offer answered: pick a partner
+  .trade-responses {
+    @include variables.parchment-panel;
+    flex: 1;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
 
-    .MuiButton-startIcon {
-      margin: 0;
+    .trade-summary {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 12px;
+      font-size: 0.9rem;
+    }
+    .trade-accepted {
+      color: variables.$ink-soft;
+      font-size: 0.8rem;
+    }
+    .trade-buttons {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      .MuiButton-root {
+        height: 40px;
+        flex-direction: row;
+        font-size: 0.85rem;
+      }
     }
   }
 }
