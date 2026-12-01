@@ -515,3 +515,30 @@ def test_human_seat_is_not_a_bot_after_reload(client):
     with client.application.app_context():
         game = get_game_state(game_id)
         assert [p.is_bot for p in game.state.players].count(False) == 1
+
+
+def test_delete_game_removes_it_and_its_log(app, client):
+    keep = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)["game_id"]
+    doomed = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)["game_id"]
+    for game_id in (keep, doomed):
+        _play_a_while(client, game_id, ticks=5)
+
+    assert client.delete(f"/api/games/{doomed}").status_code == 204
+
+    listed = [g["game_id"] for g in json.loads(client.get("/api/games").data)]
+    assert doomed not in listed and keep in listed
+    assert client.get(f"/api/games/{doomed}/states/latest").status_code == 404
+    assert client.get(f"/api/games/{doomed}/states/2").status_code == 404
+    # The other game, log included, is untouched.
+    assert client.get(f"/api/games/{keep}/states/2").status_code == 200
+
+    from catanatron.web.models import GameActivity, StoredAction, db
+
+    with app.app_context():
+        for table in (StoredAction, GameActivity):
+            assert db.session.query(table).filter_by(uuid=doomed).count() == 0
+            assert db.session.query(table).filter_by(uuid=keep).count() > 0
+
+
+def test_delete_unknown_game_is_a_404(client):
+    assert client.delete("/api/games/nope").status_code == 404

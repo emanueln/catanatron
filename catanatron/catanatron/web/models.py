@@ -190,6 +190,19 @@ def list_games(limit=30):
     return rows
 
 
+def delete_game(game_id) -> bool:
+    """Remove a game with its log and activity. False if there was none."""
+    session = db.session
+    stored = session.get(StoredGame, game_id)
+    if stored is None:
+        return False
+    session.query(GameActivity).filter(GameActivity.uuid == game_id).delete()
+    session.query(StoredAction).filter(StoredAction.uuid == game_id).delete()
+    session.delete(stored)
+    session.commit()
+    return True
+
+
 def get_game_state(game_id, state_index=None) -> Game | None:
     """Materialize a game at ``state_index``, or at its latest state.
 

@@ -44,6 +44,10 @@ export async function listGames(): Promise<SavedGame[]> {
   const response = await axios.get<SavedGame[]>(API_URL + "/api/games");
   return response.data;
 }
+export async function deleteGame(gameId: string): Promise<void> {
+  await axios.delete(`${API_URL}/api/games/${gameId}`);
+}
+
 export type StateIndex = number | `${number}` | "latest";
 
 type CreateGameOptions = {

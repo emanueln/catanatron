@@ -20,7 +20,7 @@
 
   li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     align-items: center;
     gap: 14px;
     padding: 9px 0;
@@ -31,6 +31,37 @@
     &.finished {
       opacity: 0.85;
     }
+    &.confirm {
+      grid-template-columns: minmax(0, 1fr) auto;
+      background: rgb(165 70 42 / 8%);
+      margin: 0 -10px;
+      padding: 9px 10px;
+      border-radius: 10px;
+    }
+  }
+
+  .confirm-text {
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+  .confirm-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .MuiIconButton-root.delete-game {
+    color: variables.$ink-soft;
+    margin-left: -8px;
+    &:hover {
+      color: #a5462a;
+    }
+  }
+
+  .saved-games-error {
+    margin: 8px 0 0;
+    color: #a5462a;
+    font-weight: 700;
+    font-size: 0.85rem;
   }
 
   .game-main {
@@ -81,11 +112,17 @@
   @media (max-width: variables.$sm-breakpoint) {
     padding: 12px 14px;
     li {
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr) auto auto;
     }
     .game-seats {
       grid-column: 1 / -1;
       grid-row: 2;
+    }
+    li.confirm {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .confirm-actions {
+      justify-content: flex-end;
     }
   }
 }

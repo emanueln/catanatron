@@ -4,7 +4,12 @@ import traceback
 
 from flask import Response, Blueprint, jsonify, abort, request
 
-from catanatron.web.models import upsert_game_state, get_game_state, list_games
+from catanatron.web.models import (
+    delete_game,
+    get_game_state,
+    list_games,
+    upsert_game_state,
+)
 from catanatron.serialization import action_from_json, web_view
 from catanatron.models.player import Color
 from catanatron.game import Game
@@ -126,6 +131,13 @@ def list_games_endpoint():
             }
         )
     return jsonify(games)
+
+
+@bp.route("/games/<string:game_id>", methods=("DELETE",))
+def delete_game_endpoint(game_id):
+    if not delete_game(game_id):
+        abort(404, description="Resource not found")
+    return Response(status=204)
 
 
 @bp.route("/games/<string:game_id>/states/<string:state_index>", methods=("GET",))
