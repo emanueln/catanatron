@@ -410,6 +410,13 @@ function IncomingOffer({ gameState }: { gameState: GameState }) {
   const from = gameState.colors[trade[10]];
   const accept = gameState.current_playable_actions.find((a) => a[1] === "ACCEPT_TRADE");
   const reject = gameState.current_playable_actions.find((a) => a[1] === "REJECT_TRADE");
+  // Can't take it anyway: show the offer briefly, then pass on our own.
+  useEffect(() => {
+    if (accept || !reject) return;
+    const timer = setTimeout(() => run(reject), 1800);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState.state_index]);
   const run = async (action: GameAction | undefined) => {
     if (!gameId || !action) return;
     setBusy(true);
@@ -432,7 +439,9 @@ function IncomingOffer({ gameState }: { gameState: GameState }) {
           {" for your "}
           <b>{describeCounts(freqdeckToCounts(trade.slice(5, 10)))}</b>
         </span>
-        {!accept && <span className="trade-accepted">You don't have those cards</span>}
+        {!accept && (
+          <span className="trade-accepted">You don't have those cards, passing…</span>
+        )}
       </div>
       <div className="trade-buttons">
         <Button
