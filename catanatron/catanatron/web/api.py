@@ -11,7 +11,7 @@ from catanatron.web.models import (
     upsert_game_state,
 )
 from catanatron.serialization import action_from_json, web_view
-from catanatron.models.player import Color
+from catanatron.models.player import Color, HumanPlayer
 from catanatron.game import Game
 from catanatron.models.map import build_map
 from catanatron.players.minimax import AlphaBetaPlayer
@@ -28,7 +28,19 @@ register_web_players()
 @bp.route("/players", methods=("GET",))
 def get_players_endpoint():
     """List the players this server can seat, and the params each accepts."""
-    return jsonify([describe(key, REGISTRY[key]) for key in sorted(REGISTRY)])
+    return jsonify(
+        [
+            describe(key, REGISTRY[key])
+            for key in sorted(REGISTRY)
+            if _web_seatable(REGISTRY[key])
+        ]
+    )
+
+
+def _web_seatable(player_class) -> bool:
+    """The terminal human reads moves from the server's stdin: a game with
+    one in it would wait forever."""
+    return not issubclass(player_class, HumanPlayer)
 
 
 @bp.route("/games", methods=("POST",))
@@ -67,6 +79,8 @@ def post_game_endpoint():
         players = REGISTRY.build_all(player_keys)
     except SpecError as error:
         abort(400, description=str(error))
+    if not all(_web_seatable(type(p)) for p in players):
+        abort(400, description="the terminal human player cannot be seated from the web")
     catan_map = build_map(map_template)
 
     game = Game(

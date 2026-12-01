@@ -65,9 +65,9 @@ export default function HomePage() {
   const [startingCardsFromBoth, setStartingCardsFromBoth] = useState(false);
   const [players, setPlayers] = useState<PlayerKey[]>([
     "HUMAN",
-    "CATANATRON",
-    "CATANATRON",
-    "CATANATRON",
+    "CATANATRON_PLUS",
+    "CATANATRON_PLUS",
+    "CATANATRON_PLUS",
   ]);
   const [available, setAvailable] = useState<PlayerEntry[]>([]);
   const navigate = useNavigate();

@@ -542,3 +542,18 @@ def test_delete_game_removes_it_and_its_log(app, client):
 
 def test_delete_unknown_game_is_a_404(client):
     assert client.delete("/api/games/nope").status_code == 404
+
+
+def test_stronger_catanatron_is_seatable(client):
+    by_key = {e["key"]: e for e in json.loads(client.get("/api/players").data)}
+    assert by_key["CATANATRON_PLUS"]["name"] == "Catanatron+"
+    assert by_key["CATANATRON_PLUS"]["is_bot"] is True
+    response = client.post("/api/games", json={"players": ["HUMAN", "CATANATRON_PLUS"]})
+    assert response.status_code == 200
+
+
+def test_terminal_human_is_not_offered_or_seatable(client):
+    keys = {e["key"] for e in json.loads(client.get("/api/players").data)}
+    assert "H" not in keys
+    response = client.post("/api/games", json={"players": ["H", "CATANATRON"]})
+    assert response.status_code == 400

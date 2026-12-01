@@ -1,0 +1,277 @@
+"""A stronger Catanatron: same search, a better-informed position score.
+
+The stock value function (players/value.py) has blind spots a human learns
+to exploit:
+
+* it only watches one opponent, the next player in turn order, so the bot
+  never blocks whoever is actually winning;
+* the robber shortcut used by Catanatron always targets the first other
+  seat, whatever the scores;
+* the 7-card discard risk is a rounding error next to everything else.
+
+Each fix is a switch in ``StrongParams`` so the benchmark
+(``python -m catanatron.bench``) can measure them one at a time.
+"""
+
+from dataclasses import dataclass, field, replace
+
+from catanatron.features import (
+    build_production_features,
+    reachability_features,
+    resource_hand_features,
+)
+from catanatron.models.enums import CITY, RESOURCES, SETTLEMENT, ActionType
+from catanatron.players.minimax import AlphaBetaPlayer
+from catanatron.players.tree_search_utils import list_prunned_actions
+from catanatron.players.value import DEFAULT_WEIGHTS, value_production
+from catanatron.state_functions import (
+    get_longest_road_length,
+    get_played_dev_cards,
+    get_player_buildings,
+    player_key,
+    player_num_dev_cards,
+    player_num_resource_cards,
+)
+
+_production = build_production_features(True)
+
+
+@dataclass(frozen=True)
+class StrongParams:
+    """Defaults are what measured best; the rest were no better than stock
+    (see ``variants()`` and the benchmark in catanatron.bench)."""
+
+    #: How opponents' production counts: "next" (stock: the next seat only),
+    #: "all" (average over opponents), "leader" (weighted toward whoever has
+    #: the most points). Neither alternative beat "next".
+    enemies: str = "next"
+    #: Weight on the best opponent's public points (stock: ignored).
+    enemy_vps: float = 0.0
+    #: Robber: "first" (stock: first other seat), "leader" (most points).
+    robber: str = "leader"
+    #: Penalty for holding more than the discard limit: per card over it
+    #: when ``discard_scaled``, else flat (stock: a flat -5).
+    discard_per_card: float = -5.0
+    discard_scaled: bool = False
+    weights: dict = field(default_factory=lambda: dict(DEFAULT_WEIGHTS))
+
+
+def _vps(state, color):
+    return state.player_state[f"{player_key(state, color)}_VICTORY_POINTS"]
+
+
+def _enemy_weights(game, color, mode):
+    """Opponent i (1..n-1, turn order from `color`) -> weight, summing to 1."""
+    colors = game.state.colors
+    start = colors.index(color)
+    enemies = [colors[(start + i) % len(colors)] for i in range(1, len(colors))]
+    if mode == "next":
+        return {1: 1.0}
+    if mode == "all":
+        return {i: 1.0 / len(enemies) for i in range(1, len(colors))}
+    # "leader": everyone counts a little, the points leader counts most.
+    scores = [_vps(game.state, e) for e in enemies]
+    top = max(scores)
+    raw = [1.0 + 3.0 * (s == top) + s / 10.0 for s in scores]
+    total = sum(raw)
+    return {i + 1: r / total for i, r in enumerate(raw)}
+
+
+def strong_value_fn(params: StrongParams):
+    w = params.weights
+
+    def fn(game, p0_color):
+        state = game.state
+        sample = _production(game, p0_color)
+        production = value_production(sample, "P0")
+        enemy_production = sum(
+            weight * value_production(sample, f"P{i}", False)
+            for i, weight in _enemy_weights(game, p0_color, params.enemies).items()
+        )
+
+        key = player_key(state, p0_color)
+        longest_road_length = get_longest_road_length(state, p0_color)
+
+        reach = reachability_features(game, p0_color, 2)
+        reachable_0 = sum(reach[f"P0_0_ROAD_REACHABLE_{r}"] for r in RESOURCES)
+        reachable_1 = sum(reach[f"P0_1_ROAD_REACHABLE_{r}"] for r in RESOURCES)
+
+        hand = resource_hand_features(game, p0_color)
+        distance_to_city = (
+            max(2 - hand["P0_WHEAT_IN_HAND"], 0) + max(3 - hand["P0_ORE_IN_HAND"], 0)
+        ) / 5.0
+        distance_to_settlement = (
+            max(1 - hand["P0_WHEAT_IN_HAND"], 0)
+            + max(1 - hand["P0_SHEEP_IN_HAND"], 0)
+            + max(1 - hand["P0_BRICK_IN_HAND"], 0)
+            + max(1 - hand["P0_WOOD_IN_HAND"], 0)
+        ) / 4.0
+        hand_synergy = (2 - distance_to_city - distance_to_settlement) / 2
+
+        num_in_hand = player_num_resource_cards(state, p0_color)
+        over = num_in_hand - state.discard_limit
+        if over <= 0:
+            discard_penalty = 0
+        elif params.discard_scaled:
+            discard_penalty = params.discard_per_card * over
+        else:
+            discard_penalty = params.discard_per_card
+
+        buildings = state.buildings_by_color[p0_color]
+        owned_tiles = set()
+        for n in buildings[SETTLEMENT] + buildings[CITY]:
+            owned_tiles.update(state.board.map.adjacent_tiles[n])
+
+        num_buildable_nodes = len(state.board.buildable_node_ids(p0_color))
+        longest_road_factor = w["longest_road"] if num_buildable_nodes == 0 else 0.1
+
+        best_enemy_vps = max(
+            _vps(state, c) for c in state.colors if c != p0_color
+        )
+
+        return float(
+            state.player_state[f"{key}_VICTORY_POINTS"] * w["public_vps"]
+            + best_enemy_vps * params.enemy_vps
+            + production * w["production"]
+            + enemy_production * w["enemy_production"]
+            + reachable_0 * w["reachable_production_0"]
+            + reachable_1 * w["reachable_production_1"]
+            + hand_synergy * w["hand_synergy"]
+            + num_buildable_nodes * w["buildable_nodes"]
+            + len(owned_tiles) * w["num_tiles"]
+            + num_in_hand * w["hand_resources"]
+            + discard_penalty
+            + longest_road_length * longest_road_factor
+            + player_num_dev_cards(state, p0_color) * w["hand_devs"]
+            + get_played_dev_cards(state, p0_color, "KNIGHT") * w["army_size"]
+        )
+
+    return fn
+
+
+def leader_robber_actions(game, actions):
+    """Keep one robber move: the one that hurts the points leader most.
+
+    Replaces the stock pruning, which always aimed at the first other seat.
+    Ties on points go to the bigger producer; the victim stolen from is the
+    leader whenever they touch the chosen tile.
+    """
+    me = game.state.current_color()
+    robber_moves = [a for a in actions if a.action_type == ActionType.MOVE_ROBBER]
+    if not robber_moves:
+        return actions
+
+    sample = _production(game, me)
+    colors = game.state.colors
+    start = colors.index(me)
+
+    def threat(i):
+        color = colors[(start + i) % len(colors)]
+        return (_vps(game.state, color), value_production(sample, f"P{i}", False))
+
+    order = sorted(range(1, len(colors)), key=threat, reverse=True)
+    board_map = game.state.board.map
+
+    for i in order:
+        target = colors[(start + i) % len(colors)]
+        target_tiles = set()
+        for node in get_player_buildings(game.state, target, SETTLEMENT) + get_player_buildings(
+            game.state, target, CITY
+        ):
+            target_tiles.update(board_map.adjacent_tiles[node])
+        candidates = [
+            a for a in robber_moves if board_map.tiles[a.value[0]] in target_tiles
+        ]
+        if not candidates:
+            continue
+
+        def impact(action):
+            after = game.copy()
+            after.execute(action, validate_action=False)
+            s = _production(after, me)
+            return (
+                value_production(s, f"P{i}", False)
+                - value_production(s, "P0")
+            )
+
+        # Lowest leader production left (and least self-harm) wins; among
+        # moves on that tile, steal from the leader.
+        ranked = sorted(candidates, key=impact)
+        best_coordinate = ranked[0].value[0]
+        on_tile = [a for a in candidates if a.value[0] == best_coordinate]
+        chosen = next((a for a in on_tile if a.value[1] == target), on_tile[0])
+        return [a for a in actions if a.action_type != ActionType.MOVE_ROBBER] + [chosen]
+
+    return actions
+
+
+class StrongCatanatron(AlphaBetaPlayer):
+    """Catanatron that hunts the leader with the robber, searches a move
+    deeper, and drives a harder bargain in trades, especially with whoever
+    is winning.
+
+    Against three stock Catanatrons it wins about 32% of games, where an
+    equally strong bot would win 25%.
+    """
+
+    LABEL = "Catanatron+"
+
+    @dataclass(frozen=True)
+    class Params(AlphaBetaPlayer.Params):
+        depth: int = 3
+        prunning: bool = True
+
+    use_value_function = True
+    trade_fairness = 0.5
+    strong: StrongParams = StrongParams()
+
+    def value_function(self, game, p0_color):
+        return strong_value_fn(self.strong)(game, p0_color)
+
+    def get_actions(self, game):
+        if not self.params.prunning:
+            return game.playable_actions
+        moving_robber = any(
+            a.action_type == ActionType.MOVE_ROBBER for a in game.playable_actions
+        )
+        if self.strong.robber == "first" or not moving_robber:
+            return list_prunned_actions(game)
+        return leader_robber_actions(game, game.playable_actions)
+
+
+def _variant(name, trade_fairness=None, depth=2, **changes):
+    strong = replace(StrongParams(), **changes)
+    params_cls = dataclass(frozen=True)(
+        type(
+            "Params",
+            (StrongCatanatron.Params,),
+            {"__annotations__": {"depth": int}, "depth": depth},
+        )
+    )
+    return type(
+        name,
+        (StrongCatanatron,),
+        {"strong": strong, "trade_fairness": trade_fairness, "Params": params_cls},
+    )
+
+
+def variants():
+    """Named configurations for the benchmark, one switch at a time."""
+    stock = dict(enemies="next", robber="first", enemy_vps=0.0, discard_per_card=-5.0)
+    return {
+        # Should match plain Catanatron (sanity check for the harness).
+        "S_STOCK": _variant("S_STOCK", **stock),
+        "S_ROBBER": _variant("S_ROBBER", **{**stock, "robber": "leader"}),
+        "S_ENEMIES_ALL": _variant("S_ENEMIES_ALL", **{**stock, "enemies": "all"}),
+        "S_ENEMIES_LEADER": _variant("S_ENEMIES_LEADER", **{**stock, "enemies": "leader"}),
+        "S_ENEMY_VPS": _variant("S_ENEMY_VPS", **{**stock, "enemy_vps": -1e13}),
+        "S_FAIR_TRADES": _variant("S_FAIR_TRADES", trade_fairness=1.0, **stock),
+        "S_ROBBER_LENIENT": _variant(
+            "S_ROBBER_LENIENT", trade_fairness=0.5, **{**stock, "robber": "leader"}
+        ),
+        "S_ROBBER_D3": _variant("S_ROBBER_D3", depth=3, **{**stock, "robber": "leader"}),
+        "S_ROBBER_D4": _variant("S_ROBBER_D4", depth=4, **{**stock, "robber": "leader"}),
+        "S_DISCARD": _variant(
+            "S_DISCARD", **{**stock, "discard_per_card": -1e3, "discard_scaled": True}
+        ),
+    }

@@ -40,6 +40,9 @@ class AlphaBetaPlayer(Player):
 
     #: Set by subclasses/experiments that override value_function().
     use_value_function = None
+    #: If set, only accept trades worth at least this fraction of what they
+    #: give the offerer (see trade_policy.decide_trade).
+    trade_fairness = None
 
     @property
     def value_fn_builder_name(self):
@@ -59,7 +62,9 @@ class AlphaBetaPlayer(Player):
             self.params.weights,
             self.value_function if self.use_value_function else None,
         )
-        trade = decide_trading(game, self.color, value_fn, playable_actions)
+        trade = decide_trading(
+            game, self.color, value_fn, playable_actions, fairness=self.trade_fairness
+        )
         if trade is not None:
             return trade
 

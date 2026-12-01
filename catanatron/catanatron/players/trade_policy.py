@@ -30,6 +30,9 @@ LEADER_MARGIN = 2
 #: A bot only proposes a trade worth at least this much to itself: roughly,
 #: one that completes part of a settlement or city rather than reshuffling.
 MIN_OFFER_GAIN = 10.0
+#: With fair trading, how much the bot must gain relative to the offerer
+#: when the offerer leads the table or is close to winning.
+LEADER_FAIRNESS = 2.0
 
 
 def is_deciding_trade(game) -> bool:
@@ -47,8 +50,23 @@ def trade_gain(game, color, value_fn) -> float:
     return value_fn(after, color) - value_fn(game, color)
 
 
-def decide_trade(game, color, value_fn, playable_actions):
-    """Pick ACCEPT_TRADE or REJECT_TRADE from ``playable_actions``."""
+def offerer_gain(game, value_fn) -> float:
+    """Value change for the offering player if the trade on the table goes
+    through, judged by the same value function from their seat."""
+    state = game.state
+    trade = state.current_trade
+    offerer = state.colors[trade[10]]
+    return _gain_if(game, offerer, list(trade[:5]), list(trade[5:10]), value_fn)
+
+
+def decide_trade(game, color, value_fn, playable_actions, fairness=None):
+    """Pick ACCEPT_TRADE or REJECT_TRADE from ``playable_actions``.
+
+    With ``fairness`` set, a trade must also help the bot at least that
+    fraction of what it gives the offerer (and LEADER_FAIRNESS times as much
+    if the offerer leads or is close to winning), so a player cannot feed
+    bots small favours for big ones.
+    """
     reject = next(a for a in playable_actions if a.action_type == ActionType.REJECT_TRADE)
     accept = next(
         (a for a in playable_actions if a.action_type == ActionType.ACCEPT_TRADE), None
@@ -59,12 +77,20 @@ def decide_trade(game, color, value_fn, playable_actions):
     state = game.state
     offerer = state.colors[state.current_trade[10]]
     offerer_vps = state.player_state[f"{player_key(state, offerer)}_VICTORY_POINTS"]
-    threshold = (
-        MIN_GAIN_VS_LEADER
-        if offerer_vps >= game.vps_to_win - LEADER_MARGIN
-        else MIN_GAIN
-    )
-    return accept if trade_gain(game, color, value_fn) >= threshold else reject
+    near_win = offerer_vps >= game.vps_to_win - LEADER_MARGIN
+    threshold = MIN_GAIN_VS_LEADER if near_win else MIN_GAIN
+    gain = trade_gain(game, color, value_fn)
+    if gain < threshold:
+        return reject
+    if fairness is not None:
+        leads = offerer_vps >= max(
+            state.player_state[f"{player_key(state, c)}_VICTORY_POINTS"]
+            for c in state.colors
+        )
+        factor = LEADER_FAIRNESS if (near_win or leads) else fairness
+        if gain < factor * offerer_gain(game, value_fn):
+            return reject
+    return accept
 
 
 def _gain_if(game, color, gives, gets, value_fn) -> float:
@@ -147,11 +173,11 @@ def choose_partner(game, playable_actions):
     return min(confirms, key=partner_vps)
 
 
-def decide_trading(game, color, value_fn, playable_actions):
+def decide_trading(game, color, value_fn, playable_actions, fairness=None):
     """The trade-related decision for this moment, or None to play normally."""
     prompt = game.state.current_prompt
     if prompt == ActionPrompt.DECIDE_TRADE:
-        return decide_trade(game, color, value_fn, playable_actions)
+        return decide_trade(game, color, value_fn, playable_actions, fairness=fairness)
     if prompt == ActionPrompt.DECIDE_ACCEPTEES:
         return choose_partner(game, playable_actions)
     if prompt == ActionPrompt.PLAY_TURN:
