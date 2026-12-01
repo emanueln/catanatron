@@ -21,6 +21,7 @@ import {
 import { dispatchSnackbar } from "../components/Snackbar";
 import { getHumanColor } from "../utils/stateUtils";
 import AnalysisBox from "../components/AnalysisBox";
+import TableInfo from "../components/TableInfo";
 import { Divider } from "@mui/material";
 import GameHeader from "../components/GameHeader";
 
@@ -100,6 +101,7 @@ function GameScreen({ replayMode }: { replayMode: boolean }) {
       <ActionsToolbar isBotThinking={isBotThinking} replayMode={replayMode} />
       <LeftDrawer />
       <RightDrawer>
+        <TableInfo gameState={state.gameState} />
         <AnalysisBox stateIndex={"latest"}/>
         <Divider />
       </RightDrawer>

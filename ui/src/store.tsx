@@ -1,6 +1,7 @@
 import React, { createContext, useReducer } from "react";
 import ACTIONS from "./actions";
 import { type Color, type GameState } from "./utils/api.types";
+import { computeRollGains, type RollGains } from "./utils/gains";
 
 export type CatanState = {
   gameState: GameState | null; // TODO
@@ -17,6 +18,8 @@ export type CatanState = {
   isPlayingYearOfPlenty: boolean;
   isRoadBuilding: boolean;
   isMovingRobber: boolean;
+  /** What the most recent roll gave each player, if we saw it happen. */
+  lastGains: RollGains | null;
 };
 type ReducerAction = {
   type: keyof typeof ACTIONS;
@@ -37,6 +40,7 @@ const initialState: CatanState = {
   isRoadBuilding: false,
   freeRoadsAvailable: 0,
   isMovingRobber: false,
+  lastGains: null,
 } as const;
 
 const store = createContext<{
@@ -59,6 +63,12 @@ const StateProvider = ({ children }: { children: React.ReactNode }) => {
           return {
             ...state,
             gameState: action.data,
+            // Kept until the next roll; the popups fade out on their own.
+            lastGains:
+              computeRollGains(state.gameState, action.data) ??
+              (state.gameState?.game?.id === action.data?.game?.id
+                ? state.lastGains
+                : null),
             // Lazy way of turning these off
             isBuildingRoad: false,
             isBuildingSettlement: false,

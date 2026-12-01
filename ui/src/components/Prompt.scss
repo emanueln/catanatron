@@ -12,7 +12,8 @@
   font-size: 1.05rem;
   font-weight: 800;
   white-space: nowrap;
-  overflow-x: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
 
   .prompt-dot {
     width: 14px;

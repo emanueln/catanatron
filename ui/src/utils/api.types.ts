@@ -141,7 +141,16 @@ export type GameEdge = {
  * legal actions, which seats are bots, and the board geometry.
  * Built by catanatron.serialization.web_view.
  */
+/** Who sits in a seat, from the server's player registry. */
+export type Seat = {
+  color: Color;
+  key: string;
+  name: string;
+  is_bot: boolean;
+};
+
 export type GameState = {
+  seats?: Seat[];
   tiles: PlacedTile[];
   adjacent_tiles: Record<string, Tile[]>;
   bot_colors: Color[];

@@ -1,7 +1,7 @@
 import axios from "axios";
 
 import { API_URL } from "../configuration";
-import type { Color, GameAction, GameState } from "./api.types";
+import type { Color, GameAction, GameState, Seat } from "./api.types";
 
 /** A registry key, e.g. "CATANATRON" or "AB". The server decides what exists. */
 export type PlayerKey = string;
@@ -26,6 +26,24 @@ export type PlayerEntry = {
 };
 
 export type MapTemplate = "BASE" | "MINI" | "TOURNAMENT";
+
+export type SavedGame = {
+  game_id: string;
+  seats: Seat[];
+  victory_points: Partial<Record<Color, number>>;
+  vps_to_win: number;
+  num_turns: number;
+  state_index: number;
+  winning_color: Color | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+/** Saved games, most recently played first. */
+export async function listGames(): Promise<SavedGame[]> {
+  const response = await axios.get<SavedGame[]>(API_URL + "/api/games");
+  return response.data;
+}
 export type StateIndex = number | `${number}` | "latest";
 
 type CreateGameOptions = {

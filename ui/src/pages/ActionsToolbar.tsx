@@ -14,6 +14,7 @@ import HomeWorkIcon from "@mui/icons-material/HomeWork";
 import CasinoIcon from "@mui/icons-material/Casino";
 import NavigateNextIcon from "@mui/icons-material/NavigateNext";
 import ReplayIcon from "@mui/icons-material/Replay";
+import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
 import MenuItem from "@mui/material/MenuItem";
 import ClickAwayListener from "@mui/material/ClickAwayListener";
 import Grow from "@mui/material/Grow";
@@ -29,6 +30,9 @@ import ResourceCards from "../components/ResourceCards";
 import ResourceSelector from "../components/ResourceSelector";
 import DiscardPlannerDialog from "../components/DiscardPlannerDialog";
 import TradeDialog from "../components/TradeDialog";
+import Dice from "../components/Dice";
+import GainsBubble from "../components/GainsBubble";
+import GameSummaryDialog from "../components/GameSummaryDialog";
 import { store } from "../store";
 import ACTIONS from "../actions";
 import type {
@@ -41,7 +45,9 @@ import type {
 import { getHumanColor, playerKey } from "../utils/stateUtils";
 import { postAction } from "../utils/apiClient";
 import {
+  BUILD_COSTS,
   colorName,
+  costIcons,
   describeCounts,
   freqdeckToCounts,
   PLAYER_COLOR_HEX,
@@ -257,26 +263,32 @@ function PlayButtons() {
   const toggleBuildingRoad = useCallback(() => {
     dispatch({ type: ACTIONS.TOGGLE_BUILDING_ROAD });
   }, [dispatch]);
+  const costOf = (k: string) =>
+    costIcons(BUILD_COSTS.find((b) => b.key === k)!.cost);
   const buildItems = [
     {
-      label: "Development Card",
-      disabled: !buildActionTypes.has("BUY_DEVELOPMENT_CARD"),
-      onClick: buyDevCard,
-    },
-    {
-      label: "City",
-      disabled: !buildActionTypes.has("BUILD_CITY"),
-      onClick: setIsBuildingCity,
+      label: "Road",
+      detail: costOf("ROAD"),
+      disabled: !buildActionTypes.has("BUILD_ROAD"),
+      onClick: toggleBuildingRoad,
     },
     {
       label: "Settlement",
+      detail: costOf("SETTLEMENT"),
       disabled: !buildActionTypes.has("BUILD_SETTLEMENT"),
       onClick: setIsBuildingSettlement,
     },
     {
-      label: "Road",
-      disabled: !buildActionTypes.has("BUILD_ROAD"),
-      onClick: toggleBuildingRoad,
+      label: "City",
+      detail: costOf("CITY"),
+      disabled: !buildActionTypes.has("BUILD_CITY"),
+      onClick: setIsBuildingCity,
+    },
+    {
+      label: "Development Card",
+      detail: costOf("DEVELOPMENT_CARD"),
+      disabled: !buildActionTypes.has("BUY_DEVELOPMENT_CARD"),
+      onClick: buyDevCard,
     },
   ];
 
@@ -388,6 +400,57 @@ function PlayButtons() {
   );
 }
 
+/** A bot has offered a trade around the table; it's our turn to answer. */
+function IncomingOffer({ gameState }: { gameState: GameState }) {
+  const { gameId } = useParams();
+  const { dispatch } = useContext(store);
+  const { enqueueSnackbar, closeSnackbar } = useSnackbar();
+  const [busy, setBusy] = useState(false);
+  const trade = gameState.current_trade;
+  const from = gameState.colors[trade[10]];
+  const accept = gameState.current_playable_actions.find((a) => a[1] === "ACCEPT_TRADE");
+  const reject = gameState.current_playable_actions.find((a) => a[1] === "REJECT_TRADE");
+  const run = async (action: GameAction | undefined) => {
+    if (!gameId || !action) return;
+    setBusy(true);
+    try {
+      const nextState = await postAction(gameId, action);
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextState });
+      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextState);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="trade-responses incoming-offer">
+      <div className="trade-summary">
+        <span>
+          <b style={{ color: PLAYER_COLOR_HEX[from] === "#f7f5ee" ? undefined : PLAYER_COLOR_HEX[from] }}>
+            {colorName(from)}
+          </b>{" "}
+          offers <b>{describeCounts(freqdeckToCounts(trade.slice(0, 5)))}</b>
+          {" for your "}
+          <b>{describeCounts(freqdeckToCounts(trade.slice(5, 10)))}</b>
+        </span>
+        {!accept && <span className="trade-accepted">You don't have those cards</span>}
+      </div>
+      <div className="trade-buttons">
+        <Button
+          variant="contained"
+          color="secondary"
+          disabled={busy || !accept}
+          onClick={() => run(accept)}
+        >
+          Accept
+        </Button>
+        <Button variant="outlined" color="inherit" disabled={busy} onClick={() => run(reject)}>
+          Decline
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** Shown to the offering player once the bots have answered. */
 function TradeResponses({ gameState }: { gameState: GameState }) {
   const { gameId } = useParams();
@@ -462,6 +525,15 @@ export default function ActionsToolbar({
 }) {
   const { state, dispatch } = useContext(store);
   const { gameState } = state;
+  const winner = gameState?.winning_color ?? null;
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  // Open the results once, when a game we are watching ends.
+  const wasOver = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (wasOver.current === false && winner) setSummaryOpen(true);
+    if (wasOver.current === null && winner && !replayMode) setSummaryOpen(true);
+    wasOver.current = !!winner;
+  }, [winner, replayMode]);
   if (gameState === null) {
     console.error("No gameState found...");
     return null;
@@ -484,6 +556,13 @@ export default function ActionsToolbar({
   const humanColor = getHumanColor(gameState);
   return (
     <>
+      {gameState.winning_color && (
+        <GameSummaryDialog
+          open={summaryOpen}
+          onClose={() => setSummaryOpen(false)}
+          gameState={gameState}
+        />
+      )}
       <div className="state-summary">
         <Hidden breakpoint={{ size: "md", direction: "up" }}>
           <Button className="open-drawer-btn" onClick={openLeftDrawer}>
@@ -496,11 +575,18 @@ export default function ActionsToolbar({
             playerKey={playerKey(gameState, humanColor)}
           />
         )}
+        {humanColor && (
+          <GainsBubble
+            className="hand-gains"
+            gain={state.lastGains?.byColor[humanColor]}
+            rollIndex={state.lastGains?.stateIndex}
+          />
+        )}
+        <Dice gameState={gameState} />
         <Hidden breakpoint={{ size: "lg", direction: "up" }}>
           <Button
             className="open-drawer-btn"
             onClick={openRightDrawer}
-            style={{ marginLeft: "auto" }}
           >
             <ChevronRightIcon />
           </Button>
@@ -511,11 +597,23 @@ export default function ActionsToolbar({
           !replayMode &&
           (gameState.current_prompt === "DECIDE_ACCEPTEES" ? (
             <TradeResponses gameState={gameState} />
+          ) : gameState.current_prompt === "DECIDE_TRADE" ? (
+            <IncomingOffer gameState={gameState} />
           ) : (
             <PlayButtons />
           ))}
         {(botsTurn || gameState.winning_color) && (
           <Prompt gameState={gameState} isBotThinking={isBotThinking} />
+        )}
+        {gameState.winning_color && (
+          <Button
+            variant="contained"
+            color="secondary"
+            startIcon={<EmojiEventsIcon />}
+            onClick={() => setSummaryOpen(true)}
+          >
+            Results
+          </Button>
         )}
         {gameState.winning_color && !replayMode && (
           <Button
@@ -548,6 +646,8 @@ export default function ActionsToolbar({
 
 type OptionItem = {
   label: string;
+  /** Shown to the right, e.g. a cost. */
+  detail?: string;
   disabled: boolean;
   onClick: (event: MouseEvent | TouchEvent) => void;
 };
@@ -649,8 +749,12 @@ function OptionsButton({
                         ) as unknown as React.MouseEventHandler
                       }
                       disabled={item.disabled}
+                      className="option-item"
                     >
-                      {item.label}
+                      <span>{item.label}</span>
+                      {item.detail && (
+                        <span className="option-detail">{item.detail}</span>
+                      )}
                     </MenuItem>
                   ))}
                 </MenuList>

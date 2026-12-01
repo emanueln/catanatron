@@ -32,9 +32,15 @@ export default function Prompt({
     prompt =
       gameState.winning_color === human
         ? "🏆 You win!"
-        : `🏆 ${colorName(gameState.winning_color)} wins the game`;
+        : `🏆 ${colorName(gameState.winning_color)} wins`;
   } else if (gameState.current_prompt === "DECIDE_TRADE") {
-    prompt = "The bots are considering your offer…";
+    const offerer = gameState.colors[gameState.current_trade?.[10]];
+    prompt =
+      offerer === human
+        ? "The bots are considering your offer…"
+        : `${colorName(current)} is considering ${colorName(offerer)}'s offer…`;
+  } else if (gameState.current_prompt === "DECIDE_ACCEPTEES") {
+    prompt = `${colorName(current)} is choosing a trade partner…`;
   } else if (isPlayersTurn(gameState)) {
     prompt = humanizePrompt(gameState.current_prompt);
   } else {

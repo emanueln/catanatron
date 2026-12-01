@@ -2,6 +2,18 @@
 
 .state-summary {
   @include variables.parchment-panel;
+  position: relative;
+
+  .hand-gains {
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    width: fit-content;
+    top: -22px;
+    font-size: 1.05rem;
+    padding: 6px 16px;
+  }
+
   min-height: 70px;
   width: calc(100% - 2 * #{variables.$sm-gutter});
   max-width: 640px;
@@ -119,4 +131,19 @@ $btn-height: 56px;
       }
     }
   }
+}
+
+// Build menu: name on the left, cost on the right.
+.option-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 220px;
+  .option-detail {
+    letter-spacing: 1px;
+  }
+}
+
+.actions-toolbar .incoming-offer {
+  border: 2px solid #3d6b35;
 }

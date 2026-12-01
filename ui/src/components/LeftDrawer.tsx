@@ -9,6 +9,7 @@ import Hidden from "./Hidden";
 import PlayerStateBox from "./PlayerStateBox";
 import { describeActionRecord } from "../utils/describeAction";
 import { PLAYER_COLOR_HEX } from "../utils/resources";
+import { piecesLeft, vpBreakdown } from "../utils/tableInfo";
 import { store } from "../store";
 import ACTIONS from "../actions";
 import { getHumanColor, playerKey } from "../utils/stateUtils";
@@ -46,6 +47,7 @@ function PerspectiveToggle({ gameState }: { gameState: GameState }) {
 }
 
 function DrawerContent({ gameState }: { gameState: GameState }) {
+  const { state } = useContext(store);
   const humanColor = getHumanColor(gameState);
   const playerSections = gameState.colors.map((color) => {
     const key = playerKey(gameState, color);
@@ -57,6 +59,11 @@ function DrawerContent({ gameState }: { gameState: GameState }) {
         color={color}
         isYou={color === humanColor}
         isCurrent={color === gameState.current_color && !gameState.winning_color}
+        seatName={gameState.seats?.find((seat) => seat.color === color)?.name}
+        vps={vpBreakdown(gameState, color)}
+        pieces={piecesLeft(gameState, color)}
+        gain={color === humanColor ? undefined : state.lastGains?.byColor[color]}
+        rollIndex={state.lastGains?.stateIndex}
       />
     );
   });

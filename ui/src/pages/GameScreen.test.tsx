@@ -90,7 +90,7 @@ test("loads a persisted API state into the real gameplay controls", async () => 
 
   expect(await screen.findByTestId("board")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Roll" })).toBeEnabled();
-  expect(screen.getAllByTitle("Victory Points").length).toBeGreaterThan(0);
+  expect(screen.getAllByTitle(/^Victory Points/).length).toBeGreaterThan(0);
   expect(screen.getByTestId("state-index")).toHaveTextContent("12");
   expect(getState).toHaveBeenCalledWith("game-123", undefined);
   // Spectator by default: every request carries the perspective, so it is set

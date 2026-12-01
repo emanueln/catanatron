@@ -1,0 +1,129 @@
+@use "../variables.scss";
+
+.summary-dialog {
+  .MuiDialogTitle-root {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-family: variables.$display-font;
+    font-weight: 800;
+    font-size: 1.6rem;
+    .trophy {
+      font-size: 1.8rem;
+    }
+    small {
+      margin-left: auto;
+      font-family: variables.$body-font;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: variables.$ink-soft;
+    }
+  }
+
+  .standings {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    th {
+      text-align: left;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: variables.$ink-soft;
+      padding: 4px 8px;
+      border-bottom: 1px solid variables.$parchment-edge;
+    }
+    td {
+      padding: 8px;
+      border-bottom: 1px dashed rgb(0 0 0 / 10%);
+      small {
+        color: variables.$ink-soft;
+      }
+    }
+    tr.winner td {
+      background: rgb(233 199 91 / 25%);
+    }
+    .vp {
+      font-family: variables.$display-font;
+      font-weight: 800;
+      font-size: 1.2rem;
+    }
+    .dot {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 1px solid #2a1d12;
+      margin-right: 6px;
+    }
+  }
+
+  h3 {
+    margin: 20px 0 8px;
+    font-family: variables.$display-font;
+    font-size: 1rem;
+  }
+
+  .histogram {
+    display: flex;
+    gap: 6px;
+    height: 150px;
+    .bar-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .bar-area {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+    }
+    .bar {
+      width: 100%;
+      min-height: 2px;
+      border-radius: 5px 5px 0 0;
+      background: variables.$wood;
+      display: flex;
+      justify-content: center;
+      span {
+        color: #fff8ec;
+        font-size: 0.7rem;
+        font-weight: 800;
+        margin-top: 2px;
+      }
+      &.seven {
+        background: #555b63;
+      }
+    }
+    .expected {
+      position: absolute;
+      left: -2px;
+      right: -2px;
+      border-top: 2px dashed #a5462a;
+    }
+    .bar-label {
+      text-align: center;
+      font-weight: 800;
+      margin-top: 4px;
+      &.hot {
+        color: #b3261e;
+      }
+    }
+  }
+
+  .note {
+    font-size: 0.75rem;
+    color: variables.$ink-soft;
+  }
+
+  @media (max-width: variables.$sm-breakpoint) {
+    .wide {
+      display: none;
+    }
+    .standings td,
+    .standings th {
+      padding: 6px 4px;
+    }
+  }
+}

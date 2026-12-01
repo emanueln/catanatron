@@ -44,3 +44,18 @@ export function describeCounts(counts: Partial<Record<ResourceCard, number>>): s
     .map((r) => `${counts[r]} ${RESOURCE_INFO[r].icon}`)
     .join(" ");
 }
+
+export type Cost = Partial<Record<ResourceCard, number>>;
+
+export const BUILD_COSTS: { key: string; label: string; icon: string; cost: Cost; points: string }[] = [
+  { key: "ROAD", label: "Road", icon: "🛤️", cost: { WOOD: 1, BRICK: 1 }, points: "Longest Road: 2 VP" },
+  { key: "SETTLEMENT", label: "Settlement", icon: "🏠", cost: { WOOD: 1, BRICK: 1, SHEEP: 1, WHEAT: 1 }, points: "1 VP" },
+  { key: "CITY", label: "City", icon: "🏰", cost: { WHEAT: 2, ORE: 3 }, points: "2 VP" },
+  { key: "DEVELOPMENT_CARD", label: "Development card", icon: "📜", cost: { SHEEP: 1, WHEAT: 1, ORE: 1 }, points: "?" },
+];
+
+export function costIcons(cost: Cost): string {
+  return RESOURCE_ORDER.filter((r) => cost[r])
+    .map((r) => RESOURCE_INFO[r].icon.repeat(cost[r]!))
+    .join("");
+}

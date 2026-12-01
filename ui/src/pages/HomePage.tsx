@@ -21,6 +21,7 @@ import {
 } from "../utils/apiClient";
 
 import "./HomePage.scss";
+import SavedGames from "../components/SavedGames";
 
 const MAP_TEMPLATES: MapTemplate[] = ["BASE", "MINI", "TOURNAMENT"];
 const PLAYER_COLORS = ["RED", "BLUE", "ORANGE", "WHITE"] as const;
@@ -276,6 +277,7 @@ export default function HomePage() {
             size={60}
           />
         )}
+        {!loading && <SavedGames />}
         <div className="page-end-spacer" aria-hidden="true" />
       </div>
     </div>
