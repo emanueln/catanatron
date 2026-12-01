@@ -1,4 +1,5 @@
-"""How value-based bots answer a player-to-player trade offer.
+"""How value-based bots trade with other players: answering offers, making
+their own, and picking a partner when theirs is accepted.
 
 A tree search cannot judge an offer on its own: accepting only adds the bot
 to the list of acceptees, and no cards move until the offering player
@@ -7,10 +8,12 @@ of equal value, and the tie always went to REJECT. Here the bot looks at the
 hand it would end up with instead.
 """
 
-from catanatron.models.enums import ActionPrompt, ActionType
+from catanatron.models.enums import Action, ActionPrompt, ActionType
 from catanatron.state_functions import (
+    get_player_freqdeck,
     player_freqdeck_add,
     player_freqdeck_subtract,
+    player_has_rolled,
     player_key,
 )
 
@@ -24,6 +27,9 @@ MIN_GAIN = 1.0
 MIN_GAIN_VS_LEADER = 10.0
 #: "Close to winning" means within this many points of the target.
 LEADER_MARGIN = 2
+#: A bot only proposes a trade worth at least this much to itself: roughly,
+#: one that completes part of a settlement or city rather than reshuffling.
+MIN_OFFER_GAIN = 10.0
 
 
 def is_deciding_trade(game) -> bool:
@@ -59,3 +65,95 @@ def decide_trade(game, color, value_fn, playable_actions):
         else MIN_GAIN
     )
     return accept if trade_gain(game, color, value_fn) >= threshold else reject
+
+
+def _gain_if(game, color, gives, gets, value_fn) -> float:
+    after = game.copy()
+    player_freqdeck_subtract(after.state, color, gives)
+    player_freqdeck_add(after.state, color, gets)
+    return value_fn(after, color) - value_fn(game, color)
+
+
+def offered_this_turn(state, color) -> bool:
+    """Whether ``color`` already made an offer since the turn began."""
+    for record in reversed(state.action_records):
+        action = record.action
+        if action.action_type == ActionType.END_TURN:
+            return False
+        if action.action_type == ActionType.OFFER_TRADE and action.color == color:
+            return True
+    return False
+
+
+def propose_trade(game, color, value_fn):
+    """An OFFER_TRADE worth making right now, or None.
+
+    At most one offer per turn, made after rolling, and only for a swap that
+    clearly helps: 1 card for 1, or 2 of a spare card for 1. Asks only for a
+    resource someone at the table actually holds.
+    """
+    state = game.state
+    if (
+        state.current_prompt != ActionPrompt.PLAY_TURN
+        or state.is_initial_build_phase
+        or state.is_resolving_trade
+        or not player_has_rolled(state, color)
+        or offered_this_turn(state, color)
+    ):
+        return None
+
+    hand = get_player_freqdeck(state, color)
+    others_hold = [0] * 5
+    for other in state.colors:
+        if other != color:
+            for i, n in enumerate(get_player_freqdeck(state, other)):
+                others_hold[i] += n
+
+    best, best_gain = None, MIN_OFFER_GAIN
+    for give_i in range(5):
+        for give_n in (1, 2):
+            if hand[give_i] < give_n:
+                continue
+            for get_i in range(5):
+                if get_i == give_i or others_hold[get_i] == 0:
+                    continue
+                gives = [0] * 5
+                gives[give_i] = give_n
+                gets = [0] * 5
+                gets[get_i] = 1
+                gain = _gain_if(game, color, gives, gets, value_fn)
+                if gain > best_gain:
+                    best, best_gain = (*gives, *gets), gain
+    if best is None:
+        return None
+    return Action(color, ActionType.OFFER_TRADE, best)
+
+
+def choose_partner(game, playable_actions):
+    """Our offer was accepted: trade with whoever is furthest from winning."""
+    state = game.state
+    confirms = [
+        a for a in playable_actions if a.action_type == ActionType.CONFIRM_TRADE
+    ]
+    if not confirms:
+        return next(
+            a for a in playable_actions if a.action_type == ActionType.CANCEL_TRADE
+        )
+
+    def partner_vps(action):
+        partner = action.value[10]
+        return state.player_state[f"{player_key(state, partner)}_VICTORY_POINTS"]
+
+    return min(confirms, key=partner_vps)
+
+
+def decide_trading(game, color, value_fn, playable_actions):
+    """The trade-related decision for this moment, or None to play normally."""
+    prompt = game.state.current_prompt
+    if prompt == ActionPrompt.DECIDE_TRADE:
+        return decide_trade(game, color, value_fn, playable_actions)
+    if prompt == ActionPrompt.DECIDE_ACCEPTEES:
+        return choose_partner(game, playable_actions)
+    if prompt == ActionPrompt.PLAY_TURN:
+        return propose_trade(game, color, value_fn)
+    return None

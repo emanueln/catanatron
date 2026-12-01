@@ -4,7 +4,7 @@ import traceback
 
 from flask import Response, Blueprint, jsonify, abort, request
 
-from catanatron.web.models import upsert_game_state, get_game_state
+from catanatron.web.models import upsert_game_state, get_game_state, list_games
 from catanatron.serialization import action_from_json, web_view
 from catanatron.models.player import Color
 from catanatron.game import Game
@@ -71,6 +71,58 @@ def post_game_endpoint():
     return jsonify({"game_id": game.id})
 
 
+def _seats(player_specs, colors):
+    """Who sits where: color, registry key, display name, and whether a bot."""
+    seats = []
+    for spec, color in zip(player_specs, colors):
+        key = spec["key"]
+        cls = REGISTRY[key] if key in REGISTRY else None
+        name = describe(key, cls)["name"] if cls else key
+        is_bot = getattr(cls, "IS_BOT", True) if cls else True
+        seats.append({"color": color, "key": key, "name": name, "is_bot": is_bot})
+    return seats
+
+
+def _view(game, perspective=None):
+    """web_view plus who is seated where, for the game screen."""
+    view = web_view(game, perspective)
+    specs = [REGISTRY.spec_of(p) for p in game.state.players]
+    view["seats"] = _seats(specs, [p.color.value for p in game.state.players])
+    return view
+
+
+@bp.route("/games", methods=("GET",))
+def list_games_endpoint():
+    """Saved games, most recently played first, summarized for the home page."""
+    games = []
+    for stored, activity in list_games():
+        doc = json.loads(stored.head_state)
+        specs = json.loads(stored.player_specs)
+        # Specs are stored in seat order, like the document's colors.
+        seats = _seats(specs, doc["colors"])
+        ps = doc["player_state"]
+        vps = {
+            color: ps.get(f"P{i}_ACTUAL_VICTORY_POINTS", ps.get(f"P{i}_VICTORY_POINTS", 0))
+            for i, color in enumerate(doc["colors"])
+        }
+        vps_to_win = doc["game"]["vps_to_win"]
+        winner = next((c for c, v in vps.items() if v >= vps_to_win), None)
+        games.append(
+            {
+                "game_id": stored.uuid,
+                "seats": seats,
+                "victory_points": vps,
+                "vps_to_win": vps_to_win,
+                "num_turns": doc.get("num_turns", 0),
+                "state_index": stored.head_index,
+                "winning_color": winner,
+                "created_at": activity.created_at.isoformat() if activity else None,
+                "updated_at": activity.updated_at.isoformat() if activity else None,
+            }
+        )
+    return jsonify(games)
+
+
 @bp.route("/games/<string:game_id>/states/<string:state_index>", methods=("GET",))
 def get_game_endpoint(game_id, state_index):
     parsed_state_index = _parse_state_index(state_index)
@@ -78,7 +130,7 @@ def get_game_endpoint(game_id, state_index):
     if game is None:
         abort(404, description="Resource not found")
 
-    payload = json.dumps(web_view(game, _perspective(game)))
+    payload = json.dumps(_view(game, _perspective(game)))
     return Response(
         response=payload,
         status=200,
@@ -94,7 +146,7 @@ def post_action_endpoint(game_id):
 
     if game.winning_color() is not None:
         return Response(
-            response=json.dumps(web_view(game, _perspective(game))),
+            response=json.dumps(_view(game, _perspective(game))),
             status=200,
             mimetype="application/json",
         )
@@ -113,7 +165,7 @@ def post_action_endpoint(game_id):
         upsert_game_state(game)
 
     return Response(
-        response=json.dumps(web_view(game, _perspective(game))),
+        response=json.dumps(_view(game, _perspective(game))),
         status=200,
         mimetype="application/json",
     )
@@ -126,7 +178,7 @@ def stress_test_endpoint():
     game = Game(players=players)
     game.play_tick()
     return Response(
-        response=json.dumps(web_view(game)),
+        response=json.dumps(_view(game)),
         status=200,
         mimetype="application/json",
     )

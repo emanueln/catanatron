@@ -22,6 +22,7 @@ anything written before this change.
 import json
 import os
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 from catanatron.game import Game
 from catanatron.models.player import Color
@@ -34,7 +35,15 @@ from catanatron.serialization import (
     state_to_json,
 )
 from catanatron.state_functions import get_state_index
-from sqlalchemy import Column, ForeignKey, Integer, MetaData, String, create_engine
+from sqlalchemy import (
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    MetaData,
+    String,
+    create_engine,
+)
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import Session
 from flask_sqlalchemy import SQLAlchemy
@@ -83,6 +92,21 @@ class StoredAction(Base):
     uuid = Column(String(64), ForeignKey("games.uuid"), primary_key=True)
     index = Column(Integer, primary_key=True)
     payload = Column(String, nullable=False)
+
+
+class GameActivity(Base):
+    """When a game was created and last played, for listing saved games.
+
+    A separate table rather than columns on ``games`` so existing databases
+    pick it up through ``create_all`` without a migration. Games saved before
+    it existed simply have no row and are listed after the rest.
+    """
+
+    __tablename__ = "game_activity"
+
+    uuid = Column(String(64), ForeignKey("games.uuid"), primary_key=True)
+    created_at = Column(DateTime(timezone=True), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
 
 
 db = SQLAlchemy(metadata=metadata)
@@ -140,8 +164,30 @@ def upsert_game_state(game: Game, session_param=None):
 
     stored.head_index = head
     stored.head_state = document
+
+    now = datetime.now(timezone.utc)
+    activity = session.get(GameActivity, game.id)
+    if activity is None:
+        session.add(GameActivity(uuid=game.id, created_at=now, updated_at=now))
+    else:
+        activity.updated_at = now
     session.commit()
     return stored
+
+
+def list_games(limit=30):
+    """Most recently played games first, as ``(StoredGame, GameActivity|None)``."""
+    session = db.session
+    rows = (
+        session.query(StoredGame, GameActivity)
+        .outerjoin(GameActivity, GameActivity.uuid == StoredGame.uuid)
+        .filter(StoredGame.schema_version == SCHEMA_VERSION)
+        .order_by(GameActivity.updated_at.desc().nulls_last())
+        .limit(limit)
+        .all()
+    )
+    session.commit()
+    return rows
 
 
 def get_game_state(game_id, state_index=None) -> Game | None:

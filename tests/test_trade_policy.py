@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 from catanatron.game import Game
+from catanatron.models.actions import generate_playable_actions
 from catanatron.models.enums import (
     BRICK,
     ORE,
@@ -37,6 +38,11 @@ def clear_hand(state, color):
 def give(state, color, **counts):
     for resource, n in counts.items():
         player_deck_replenish(state, color, resource.upper(), n)
+
+
+def refresh(game):
+    """Hands were edited directly: recompute what is legal."""
+    game.playable_actions = generate_playable_actions(game.state)
 
 
 def game_ready_to_trade(players, offerer_index=0):
@@ -168,3 +174,50 @@ def test_trade_moves_cards_when_confirmed():
         wood=1, brick=1, sheep=1, wheat=1, ore=2
     )
     assert game.state.current_prompt == ActionPrompt.PLAY_TURN
+
+
+def test_bot_offers_a_trade_that_completes_a_settlement():
+    bot = AlphaBetaPlayer(Color.BLUE)
+    other = SimplePlayer(Color.RED)
+    game = Game([bot, other], seed=1)
+    game = game_ready_to_trade([bot, other], offerer_index=game.state.colors.index(Color.BLUE))
+    give(game.state, Color.BLUE, wood=1, sheep=2, wheat=1)  # spare sheep, no brick
+    give(game.state, Color.RED, brick=2)
+    refresh(game)
+
+    action = bot.decide(game, game.playable_actions)
+    assert action.action_type == ActionType.OFFER_TRADE
+    offered, asked = action.value[:5], action.value[5:]
+    assert asked == tuple(freqdeck(brick=1))
+    assert offered[RESOURCES.index(BRICK)] == 0 and sum(offered) >= 1
+
+    # The offer goes out, RED accepts, and BLUE confirms with RED.
+    game.execute(action)
+    game.execute(Action(Color.RED, ActionType.ACCEPT_TRADE, game.state.current_trade))
+    confirm = bot.decide(game, game.playable_actions)
+    assert confirm.action_type == ActionType.CONFIRM_TRADE
+    assert confirm.value[10] == Color.RED
+
+    # Only one offer per turn.
+    game.execute(confirm)
+    clear_hand(game.state, Color.BLUE)
+    give(game.state, Color.BLUE, wood=1, sheep=2, wheat=1)
+    refresh(game)
+    action = bot.decide(game, game.playable_actions)
+    assert action.action_type != ActionType.OFFER_TRADE
+
+
+def test_bot_does_not_ask_for_cards_nobody_has():
+    bot = AlphaBetaPlayer(Color.BLUE)
+    other = SimplePlayer(Color.RED)
+    game = Game([bot, other], seed=1)
+    game = game_ready_to_trade([bot, other], offerer_index=game.state.colors.index(Color.BLUE))
+    give(game.state, Color.BLUE, wood=1, sheep=2, wheat=1)  # missing brick
+    give(game.state, Color.RED, wood=2)  # but RED has no brick
+    refresh(game)
+
+    action = bot.decide(game, game.playable_actions)
+    assert not (
+        action.action_type == ActionType.OFFER_TRADE
+        and action.value[5 + RESOURCES.index(BRICK)] > 0
+    )
