@@ -197,6 +197,7 @@ export default function Tile({
         backgroundImage: resourceTile ? `url("${resourceTile}")` : undefined,
       }}
       onClick={onClick}
+      data-coordinate={`${coordinate}`}
     >
       {contents}
     </div>
