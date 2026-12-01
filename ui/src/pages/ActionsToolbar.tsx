@@ -13,6 +13,7 @@ import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import HomeWorkIcon from "@mui/icons-material/HomeWork";
 import CasinoIcon from "@mui/icons-material/Casino";
 import NavigateNextIcon from "@mui/icons-material/NavigateNext";
+import ReplayIcon from "@mui/icons-material/Replay";
 import MenuItem from "@mui/material/MenuItem";
 import ClickAwayListener from "@mui/material/ClickAwayListener";
 import Grow from "@mui/material/Grow";
@@ -20,7 +21,7 @@ import Paper from "@mui/material/Paper";
 import Popper from "@mui/material/Popper";
 import MenuList from "@mui/material/MenuList";
 import StyleIcon from "@mui/icons-material/Style";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import Hidden from "../components/Hidden";
 import Prompt from "../components/Prompt";
@@ -515,6 +516,18 @@ export default function ActionsToolbar({
           ))}
         {(botsTurn || gameState.winning_color) && (
           <Prompt gameState={gameState} isBotThinking={isBotThinking} />
+        )}
+        {gameState.winning_color && !replayMode && (
+          <Button
+            component={Link}
+            to="/"
+            variant="contained"
+            color="primary"
+            className="main-action"
+            startIcon={<ReplayIcon />}
+          >
+            New game
+          </Button>
         )}
         {/* <Button
           disabled={disabled}
