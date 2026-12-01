@@ -52,6 +52,8 @@ type CreateGameOptions = {
   vpsToWin: number;
   discardLimit: number;
   friendlyRobber: boolean;
+  /** House rule: both starting settlements pay out. */
+  startingCardsFromBoth?: boolean;
 };
 
 /** The players this server can seat. Replaces a hardcoded list in the UI. */
@@ -66,6 +68,7 @@ export async function createGame({
   vpsToWin,
   discardLimit,
   friendlyRobber,
+  startingCardsFromBoth = false,
 }: CreateGameOptions) {
   const response = await axios.post(API_URL + "/api/games", {
     players,
@@ -73,6 +76,7 @@ export async function createGame({
     vps_to_win: vpsToWin,
     discard_limit: discardLimit,
     friendly_robber: friendlyRobber,
+    starting_cards_from_both: startingCardsFromBoth,
   });
   return response.data.game_id;
 }

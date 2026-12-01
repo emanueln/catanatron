@@ -9,14 +9,15 @@ export type PlayerGain = {
 
 export type RollGains = {
   stateIndex: number;
-  dice: [number, number];
+  /** Null when the cards came from a starting settlement, not a roll. */
+  dice: [number, number] | null;
   byColor: Partial<Record<Color, PlayerGain>>;
 };
 
 /**
- * What each player collected from the roll that turned `prev` into `next`,
- * by comparing hands. Null unless `next` is exactly one action (a roll) on
- * from `prev`.
+ * What each player collected from the roll (or starting settlement) that
+ * turned `prev` into `next`, by comparing hands. Null unless `next` is
+ * exactly one such action on from `prev`.
  */
 export function computeRollGains(
   prev: GameState | null,
@@ -25,8 +26,11 @@ export function computeRollGains(
   if (!prev || next.state_index !== prev.state_index + 1) return null;
   if (prev.game?.id !== next.game?.id) return null;
   const last = next.action_records[next.action_records.length - 1];
-  if (!last || last[0][1] !== "ROLL") return null;
-  const dice = last[1] as [number, number];
+  if (!last) return null;
+  const isRoll = last[0][1] === "ROLL";
+  const isStartingCards = last[0][1] === "BUILD_SETTLEMENT" && Array.isArray(last[1]);
+  if (!isRoll && !isStartingCards) return null;
+  const dice = isRoll ? (last[1] as [number, number]) : null;
 
   const byColor: Partial<Record<Color, PlayerGain>> = {};
   next.colors.forEach((color, i) => {

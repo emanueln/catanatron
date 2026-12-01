@@ -54,6 +54,10 @@ def post_game_endpoint():
     if not isinstance(friendly_robber, bool):
         abort(400, description="'friendly_robber' must be a boolean")
 
+    starting_cards_from_both = request.json.get("starting_cards_from_both", False)
+    if not isinstance(starting_cards_from_both, bool):
+        abort(400, description="'starting_cards_from_both' must be a boolean")
+
     try:
         players = REGISTRY.build_all(player_keys)
     except SpecError as error:
@@ -64,6 +68,7 @@ def post_game_endpoint():
         players=players,
         discard_limit=discard_limit,
         friendly_robber=friendly_robber,
+        starting_cards_from_both=starting_cards_from_both,
         vps_to_win=vps_to_win,
         catan_map=catan_map,
     )

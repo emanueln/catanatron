@@ -91,6 +91,7 @@ class State:
         catan_map=None,
         discard_limit=7,
         friendly_robber=False,
+        starting_cards_from_both=False,
         number_placement: NumberPlacement = "official_spiral",
         initialize=True,
         rng=None,
@@ -107,6 +108,8 @@ class State:
             )
             self.discard_limit = discard_limit
             self.friendly_robber = friendly_robber
+            #: House rule: the first starting settlement pays out too.
+            self.starting_cards_from_both = starting_cards_from_both
 
             # feature-ready dictionary
             self.player_state = dict()
@@ -168,6 +171,7 @@ class State:
         state_copy.players = self.players
         state_copy.discard_limit = self.discard_limit  # immutable
         state_copy.friendly_robber = self.friendly_robber  # immutable
+        state_copy.starting_cards_from_both = self.starting_cards_from_both  # immutable
 
         state_copy.board = self.board.copy()
 

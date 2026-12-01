@@ -231,6 +231,7 @@ def state_to_json(game: Game):
             "vps_to_win": game.vps_to_win,
             "discard_limit": s.discard_limit,
             "friendly_robber": s.friendly_robber,
+            "starting_cards_from_both": s.starting_cards_from_both,
         },
         "map": map_to_json(s.board.map),
         "board": board_to_json(s.board),
@@ -298,6 +299,7 @@ def state_from_json(doc, players) -> Game:
     s.players = [by_color[c] for c in s.colors]  # seating order preserved
     s.discard_limit = doc["game"]["discard_limit"]
     s.friendly_robber = doc["game"]["friendly_robber"]
+    s.starting_cards_from_both = doc["game"].get("starting_cards_from_both", False)
     s.board = board_from_json(doc["board"], catan_map)
     s.player_state = dict(doc["player_state"])
     s.resource_freqdeck = list(doc["resource_freqdeck"])

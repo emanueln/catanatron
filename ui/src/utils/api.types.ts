@@ -15,7 +15,8 @@ export type GameActionRecord =
   | [MoveRobberAction, ResourceCard | null]
   | [BuyDevelopmentCardAction, DevelopmentCard]
   // These are deterministic and carry no extra info
-  | [BuildSettlementAction, null]
+  // Starting settlements that pay out list the cards collected.
+  | [BuildSettlementAction, ResourceCard[] | null]
   | [BuildCityAction, null]
   | [BuildRoadAction, null]
   | [PlayKnightCardAction, null]
@@ -183,6 +184,7 @@ export type GameState = {
     vps_to_win: number;
     discard_limit: number;
     friendly_robber: boolean;
+    starting_cards_from_both?: boolean;
   };
   num_turns: number;
   current_player_index: number;

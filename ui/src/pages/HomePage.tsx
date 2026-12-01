@@ -26,12 +26,43 @@ import SavedGames from "../components/SavedGames";
 const MAP_TEMPLATES: MapTemplate[] = ["BASE", "MINI", "TOURNAMENT"];
 const PLAYER_COLORS = ["RED", "BLUE", "ORANGE", "WHITE"] as const;
 
+function RuleToggle({
+  label,
+  help,
+  checked,
+  onChange,
+}: {
+  label: string;
+  help: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="rule-toggle">
+      <label>
+        <Checkbox
+          className="inline-switch"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <span>{label}</span>
+      </label>
+      <Tooltip title={help} arrow enterTouchDelay={0} leaveTouchDelay={3000}>
+        <IconButton size="small" className="help-button" aria-label={`${label} help`}>
+          <HelpOutlineRoundedIcon fontSize="inherit" />
+        </IconButton>
+      </Tooltip>
+    </div>
+  );
+}
+
 export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [mapTemplate, setMapTemplate] = useState<MapTemplate>("BASE");
   const [vpsToWin, setVpsToWin] = useState(10);
   const [discardLimit, setDiscardLimit] = useState(7);
   const [friendlyRobber, setFriendlyRobber] = useState(true);
+  const [startingCardsFromBoth, setStartingCardsFromBoth] = useState(false);
   const [players, setPlayers] = useState<PlayerKey[]>([
     "HUMAN",
     "CATANATRON",
@@ -94,6 +125,7 @@ export default function HomePage() {
       vpsToWin,
       discardLimit,
       friendlyRobber,
+      startingCardsFromBoth,
     });
     setLoading(false);
     navigate("/games/" + gameId);
@@ -160,34 +192,24 @@ export default function HomePage() {
                   onChange={(_, value) => setDiscardLimit(value as number)}
                 />
               </div>
+            </div>
 
-              <div className="control-group compact-control switch-control">
-                <div className="control-header">
-                  <span className="inline-title">
-                    Friendly Robber
-                    <Tooltip
-                      title="Prevent robber placement on tiles touching opponents with 2 victory points."
-                      arrow
-                      enterTouchDelay={0}
-                      leaveTouchDelay={3000}
-                    >
-                      <IconButton
-                        size="small"
-                        className="help-button"
-                        aria-label="Friendly Robber help"
-                      >
-                        <HelpOutlineRoundedIcon fontSize="inherit" />
-                      </IconButton>
-                    </Tooltip>
-                  </span>
-                  <strong>{friendlyRobber ? "On" : "Off"}</strong>
-                </div>
-                <Checkbox
-                  className="inline-switch"
+            <div className="control-group">
+              <div className="control-header">
+                <span>House rules</span>
+              </div>
+              <div className="rule-toggles">
+                <RuleToggle
+                  label="Friendly Robber"
+                  help="Prevent robber placement on tiles touching opponents with 2 victory points."
                   checked={friendlyRobber}
-                  onChange={(event) =>
-                    setFriendlyRobber(event.target.checked)
-                  }
+                  onChange={setFriendlyRobber}
+                />
+                <RuleToggle
+                  label="Starting cards from both settlements"
+                  help="Normally only your second starting settlement pays out, one card per resource it borders. With this on, your first one does too."
+                  checked={startingCardsFromBoth}
+                  onChange={setStartingCardsFromBoth}
                 />
               </div>
             </div>

@@ -139,17 +139,25 @@ def apply_build_settlement(state: State, action: Action):
         build_settlement(state, action.color, node_id, True)
         buildings = state.buildings_by_color[action.color][SETTLEMENT]
 
-        # yield resources if second settlement
-        is_second_house = len(buildings) == 2
-        if is_second_house:
+        # The second settlement pays one card per bordering resource tile
+        # (and, as a house rule, the first one too). The record keeps what
+        # was collected so the log can say so.
+        collected = None
+        if len(buildings) == 2 or state.starting_cards_from_both:
             key = player_key(state, action.color)
+            collected = []
             for tile in state.board.map.adjacent_tiles[node_id]:
-                if tile.resource != None:
+                if tile.resource is not None and freqdeck_can_draw(
+                    state.resource_freqdeck, 1, tile.resource
+                ):
                     freqdeck_draw(state.resource_freqdeck, 1, tile.resource)  # type: ignore
                     state.player_state[f"{key}_{tile.resource}_IN_HAND"] += 1
+                    collected.append(tile.resource)
+            collected = tuple(collected)
 
         # state.current_player_index stays the same
         state.current_prompt = ActionPrompt.BUILD_INITIAL_ROAD
+        return ActionRecord(action=action, result=collected)
     else:
         (
             previous_road_color,

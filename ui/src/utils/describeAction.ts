@@ -52,8 +52,14 @@ export function describeActionRecord(
         return `discarded ${card(result ?? value)}`;
       case "BUY_DEVELOPMENT_CARD":
         return "bought a development card";
-      case "BUILD_SETTLEMENT":
-        return "built a settlement";
+      case "BUILD_SETTLEMENT": {
+        // A starting settlement that pays out lists the cards it brought in.
+        if (!Array.isArray(result)) return "built a settlement";
+        if (result.length === 0) return "built a settlement, but it borders no resources to collect";
+        const counts: Partial<Record<ResourceCard, number>> = {};
+        (result as ResourceCard[]).forEach((r) => (counts[r] = (counts[r] ?? 0) + 1));
+        return `built a settlement and collected ${describeCounts(counts)}`;
+      }
       case "BUILD_CITY":
         return "built a city";
       case "BUILD_ROAD":

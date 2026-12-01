@@ -51,8 +51,30 @@
 
 .home-page .control-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+
+.home-page .rule-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-page .rule-toggle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .MuiCheckbox-root.inline-switch {
+    margin-left: 0;
+  }
 }
 
 .home-page .compact-control {
@@ -138,17 +160,6 @@
 .home-page .player-color-chip.white {
   background: variables.$white;
   color: variables.$ink;
-}
-
-.home-page .switch-control {
-  display: flex;
-  flex-direction: column;
-}
-
-.home-page .inline-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .home-page .MuiButton-root.choice-button,
