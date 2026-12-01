@@ -4,6 +4,28 @@ from flask import Flask
 from flask_cors import CORS
 
 
+def _create_tables(db, attempts=3):
+    """create_all, tolerating other workers doing the same at the same time.
+
+    Several gunicorn workers start together; when a table is new, two of them
+    can both try to create it and the loser gets a duplicate-object error.
+    By then the table exists, so trying again succeeds.
+    """
+    import time
+
+    from sqlalchemy.exc import IntegrityError, ProgrammingError
+
+    for attempt in range(attempts):
+        try:
+            db.create_all()
+            return
+        except (IntegrityError, ProgrammingError):
+            db.session.rollback()
+            if attempt == attempts - 1:
+                raise
+            time.sleep(0.5 * (attempt + 1))
+
+
 def create_app(test_config=None):
     """Create and configure an instance of the Flask application."""
     app = Flask(__name__)
@@ -27,7 +49,7 @@ def create_app(test_config=None):
 
     with app.app_context():
         db.init_app(app)
-        db.create_all()
+        _create_tables(db)
 
     # ===== Initialize Routes
     from . import api
