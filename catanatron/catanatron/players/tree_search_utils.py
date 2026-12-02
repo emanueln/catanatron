@@ -43,9 +43,17 @@ def execute_deterministic(game, action):
     return [(copy, 1)]
 
 
-def execute_spectrum(game: Game, action: Action):
+def execute_spectrum(game: Game, action: Action, exact: bool = True):
     """Returns [(game_copy, proba), ...] tuples for result of given action.
-    Result probas should add up to 1. Does not modify self"""
+    Result probas should add up to 1. Does not modify self.
+
+    With ``exact`` (the default) each outcome really is that outcome: the
+    dev card bought is the card the branch is about, and the dice show the
+    branch's roll. ``exact=False`` keeps the old behaviour for comparison:
+    the engine ignored the outcome in the action, so every dev-card branch
+    drew the real top of the deck (a peek at hidden information) and every
+    roll branch rolled fresh random dice (noise, drawn from the live game's
+    random stream)."""
     if action.action_type in DETERMINISTIC_ACTIONS:
         return execute_deterministic(game, action)
     elif action.action_type == ActionType.BUY_DEVELOPMENT_CARD:
@@ -63,7 +71,19 @@ def execute_spectrum(game: Game, action: Action):
             option_action = Action(action.color, action.action_type, card)
             option_game = game.copy()
             try:
-                option_game.execute(option_action, validate_action=False)
+                if exact:
+                    deck = option_game.state.development_listdeck
+                    if card not in deck:
+                        # From our seat the card could still be in the deck
+                        # (it is in an opponent's hidden hand): imagine it is.
+                        deck[-1] = card
+                    option_game.execute(
+                        option_action,
+                        validate_action=False,
+                        action_record=ActionRecord(action=option_action, result=card),
+                    )
+                else:
+                    option_game.execute(option_action, validate_action=False)
             except Exception:
                 # ignore exceptions, since player might imagine impossible outcomes.
                 # ignoring means the value function of this node will be flattened,
@@ -78,7 +98,14 @@ def execute_spectrum(game: Game, action: Action):
 
             option_action = Action(action.color, action.action_type, outcome)
             option_game = game.copy()
-            option_game.execute(option_action, validate_action=False)
+            if exact:
+                option_game.execute(
+                    option_action,
+                    validate_action=False,
+                    action_record=ActionRecord(action=option_action, result=outcome),
+                )
+            else:
+                option_game.execute(option_action, validate_action=False)
             results.append((option_game, number_probability(roll)))
         return results
     elif action.action_type == ActionType.MOVE_ROBBER:
@@ -118,11 +145,11 @@ def execute_spectrum(game: Game, action: Action):
         raise RuntimeError("Unknown ActionType " + str(action.action_type))
 
 
-def expand_spectrum(game, actions):
+def expand_spectrum(game, actions, exact=True):
     """Consumes game if playable_actions not specified"""
     children = defaultdict(list)
     for action in actions:
-        outprobas = execute_spectrum(game, action)
+        outprobas = execute_spectrum(game, action, exact)
         children[action] = outprobas
     return children  # action => (game, proba)[]
 

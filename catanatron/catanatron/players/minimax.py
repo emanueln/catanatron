@@ -45,6 +45,9 @@ class AlphaBetaPlayer(Player):
     trade_fairness = None
     #: True: judge trades by build tempo and partner strength (trade_tempo).
     wary_trading = False
+    #: False reproduces the old, broken chance nodes (see
+    #: tree_search_utils.execute_spectrum), for benchmarking only.
+    exact_outcomes = True
 
     @property
     def value_fn_builder_name(self):
@@ -120,7 +123,7 @@ class AlphaBetaPlayer(Player):
 
         maximizingPlayer = game.state.current_color() == self.color
         actions = self.get_actions(game)  # list of actions.
-        action_outcomes = expand_spectrum(game, actions)  # action => (game, proba)[]
+        action_outcomes = expand_spectrum(game, actions, self.exact_outcomes)  # action => (game, proba)[]
 
         if maximizingPlayer:
             best_action = None
@@ -274,7 +277,7 @@ class SameTurnAlphaBetaPlayer(AlphaBetaPlayer):
             return None, value
 
         actions = self.get_actions(game)  # list of actions.
-        action_outcomes = expand_spectrum(game, actions)  # action => (game, proba)[]
+        action_outcomes = expand_spectrum(game, actions, self.exact_outcomes)  # action => (game, proba)[]
 
         best_action = None
         best_value = float("-inf")

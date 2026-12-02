@@ -421,6 +421,9 @@ def variants():
         wary=True,
         **{**plus, "scarcity": 1.0, "hidden_vps": 0.5},
     )
+    # The previous Catanatron+ with the old, broken chance nodes in its
+    # search (dev-card peeking, random roll branches).
+    named["STRONG_OLD"] = type("STRONG_OLD", (StrongCatanatron,), {"exact_outcomes": False})
     return named | {
         # Should match plain Catanatron (sanity check for the harness).
         "S_STOCK": _variant("S_STOCK", **stock),
