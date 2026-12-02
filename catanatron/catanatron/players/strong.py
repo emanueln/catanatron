@@ -7,12 +7,18 @@ to exploit:
   never blocks whoever is actually winning;
 * the robber shortcut used by Catanatron always targets the first other
   seat, whatever the scores;
-* the 7-card discard risk is a rounding error next to everything else.
+* the 7-card discard risk is a rounding error next to everything else;
+* it counts its own points as the table sees them, so a hidden Victory
+  Point card is worth no more than any other dev card in hand;
+* it ignores ports, how scarce each resource is on this board, and whether
+  its numbers are spread out, which good human players all weigh when
+  placing settlements.
 
 Each fix is a switch in ``StrongParams`` so the benchmark
 (``python -m catanatron.bench``) can measure them one at a time.
 """
 
+import functools
 from dataclasses import dataclass, field, replace
 
 from catanatron.features import (
@@ -21,6 +27,7 @@ from catanatron.features import (
     resource_hand_features,
 )
 from catanatron.models.enums import CITY, RESOURCES, SETTLEMENT, ActionType
+from catanatron.models.map import number_probability
 from catanatron.players.minimax import AlphaBetaPlayer
 from catanatron.players.tree_search_utils import list_prunned_actions
 from catanatron.players.value import DEFAULT_WEIGHTS, value_production
@@ -53,11 +60,82 @@ class StrongParams:
     #: when ``discard_scaled``, else flat (stock: a flat -5).
     discard_per_card: float = -5.0
     discard_scaled: bool = False
+    #: Own hidden Victory Point cards, as a fraction of a public point
+    #: (stock: 0, they only count as a dev card in hand).
+    hidden_vps: float = 0.5
+    #: Ports, in production units: a 2:1 port is worth this fraction of
+    #: what we produce of its resource, a 3:1 this fraction of everything
+    #: we produce (stock: 0).
+    port_2to1: float = 0.0
+    port_3to1: float = 0.0
+    #: Weight each resource's production by how rare it is on this board,
+    #: (board average / board total) ** scarcity (stock: 0, all equal).
+    scarcity: float = 1.0
+    #: Bonus, in production units, per unit of chance that a roll pays us
+    #: anything at all: spreading over different numbers (stock: 0).
+    number_spread: float = 0.0
+    #: Bonus per distinct resource produced, in pips (stock: 4).
+    variety: float = 4.0
     weights: dict = field(default_factory=lambda: dict(DEFAULT_WEIGHTS))
 
 
 def _vps(state, color):
     return state.player_state[f"{player_key(state, color)}_VICTORY_POINTS"]
+
+
+@functools.lru_cache(maxsize=64)
+def _scarcity_weights(catan_map, exponent):
+    """Resource -> weight; rarer resources on this board weigh more."""
+    totals = {r: 0.0 for r in RESOURCES}
+    for tile in catan_map.land_tiles.values():
+        if tile.resource is not None:
+            totals[tile.resource] += number_probability(tile.number)
+    average = sum(totals.values()) / len(totals)
+    raw = {r: (average / t if t else 1.0) ** exponent for r, t in totals.items()}
+    norm = sum(raw.values()) / len(raw)
+    return {r: v / norm for r, v in raw.items()}
+
+
+PIP = 2.778 / 100  # one pip (a 2 or 12) in production units
+# value.value_production's order, so sums match it to the last bit.
+_ORDER = ("WHEAT", "ORE", "SHEEP", "WOOD", "BRICK")
+
+
+def _production_value(sample, player, weights=None, variety=0.0):
+    """Like value.value_production, with optional per-resource weights."""
+    total, kinds = 0, 0
+    for r in _ORDER:
+        amount = sample[f"EFFECTIVE_{player}_{r}_PRODUCTION"]
+        total += amount * (weights[r] if weights else 1.0)
+        kinds += amount != 0
+    return total + kinds * variety * PIP
+
+
+def _number_spread(state, color):
+    """Chance that a roll pays this color anything (robber aside)."""
+    board_map = state.board.map
+    robbed = board_map.tiles.get(state.board.robber_coordinate)
+    numbers = set()
+    for node in get_player_buildings(state, color, SETTLEMENT) + get_player_buildings(
+        state, color, CITY
+    ):
+        for tile in board_map.adjacent_tiles[node]:
+            if tile.resource is not None and tile is not robbed:
+                numbers.add(tile.number)
+    return sum(number_probability(n) for n in numbers)
+
+
+def _port_value(state, color, sample, p2, p3):
+    ports = state.board.get_player_port_resources(color)
+    if not ports:
+        return 0.0
+    value = 0.0
+    for resource in ports:
+        if resource is not None:
+            value += p2 * sample[f"EFFECTIVE_P0_{resource}_PRODUCTION"]
+    if None in ports:
+        value += p3 * sum(sample[f"EFFECTIVE_P0_{r}_PRODUCTION"] for r in RESOURCES)
+    return value
 
 
 def _enemy_weights(game, color, mode):
@@ -83,9 +161,20 @@ def strong_value_fn(params: StrongParams):
     def fn(game, p0_color):
         state = game.state
         sample = _production(game, p0_color)
-        production = value_production(sample, "P0")
+        scarce = (
+            _scarcity_weights(state.board.map, params.scarcity)
+            if params.scarcity
+            else None
+        )
+        production = _production_value(sample, "P0", scarce, params.variety)
+        if params.number_spread:
+            production += params.number_spread * _number_spread(state, p0_color)
+        if params.port_2to1 or params.port_3to1:
+            production += _port_value(
+                state, p0_color, sample, params.port_2to1, params.port_3to1
+            )
         enemy_production = sum(
-            weight * value_production(sample, f"P{i}", False)
+            weight * _production_value(sample, f"P{i}", scarce)
             for i, weight in _enemy_weights(game, p0_color, params.enemies).items()
         )
 
@@ -129,8 +218,13 @@ def strong_value_fn(params: StrongParams):
             _vps(state, c) for c in state.colors if c != p0_color
         )
 
+        vps = state.player_state[f"{key}_VICTORY_POINTS"]
+        if params.hidden_vps:
+            hidden = state.player_state[f"{key}_ACTUAL_VICTORY_POINTS"] - vps
+            vps += params.hidden_vps * hidden
+
         return float(
-            state.player_state[f"{key}_VICTORY_POINTS"] * w["public_vps"]
+            vps * w["public_vps"]
             + best_enemy_vps * params.enemy_vps
             + production * w["production"]
             + enemy_production * w["enemy_production"]
@@ -210,8 +304,12 @@ class StrongCatanatron(AlphaBetaPlayer):
     deeper, and drives a harder bargain in trades, especially with whoever
     is winning.
 
-    Against three stock Catanatrons it wins about 32% of games, where an
-    equally strong bot would win 25%.
+    It also weighs resources by how scarce they are on the board and
+    counts its own hidden Victory Point cards (at half a point), two habits
+    of strong human players.
+
+    Against three of the previous Catanatron+ (without those two) it wins
+    33.6% of games, where an equally strong bot would win 25%.
     """
 
     LABEL = "Catanatron+"
@@ -257,8 +355,53 @@ def _variant(name, trade_fairness=None, depth=2, **changes):
 
 def variants():
     """Named configurations for the benchmark, one switch at a time."""
-    stock = dict(enemies="next", robber="first", enemy_vps=0.0, discard_per_card=-5.0)
-    return {
+    stock = dict(
+        enemies="next",
+        robber="first",
+        enemy_vps=0.0,
+        discard_per_card=-5.0,
+        hidden_vps=0.0,
+        port_2to1=0.0,
+        port_3to1=0.0,
+        scarcity=0.0,
+        number_spread=0.0,
+        variety=4.0,
+    )
+    # Human-strategy terms, each on top of the earlier Catanatron+ at depth 2
+    # (so screening is fast); H_BASE is the reference to beat. Measured
+    # against 3x CATANATRON, 1200 games, seed 20000:
+    #   H_BASE 33.0%, H_HIDDEN 34.9%, H_HIDDEN_HALF 35.1%, H_PORTS 32.6%,
+    #   H_PORTS_BIG 32.2%, H_SCARCITY 37.8%, H_SPREAD 31.4%, H_VARIETY 31.7%,
+    #   H_SCARCITY_HALF 36.0%, H_SCARCITY_15 35.9%, H_SCARCITY_2 32.8%,
+    #   H_SCARCITY_HIDDEN 36.7%.
+    plus = {**stock, "robber": "leader"}
+    human = {
+        "H_BASE": {},
+        "H_HIDDEN": {"hidden_vps": 1.0},
+        "H_HIDDEN_HALF": {"hidden_vps": 0.5},
+        "H_PORTS": {"port_2to1": 0.25, "port_3to1": 0.08},
+        "H_PORTS_BIG": {"port_2to1": 0.5, "port_3to1": 0.15},
+        "H_SCARCITY": {"scarcity": 1.0},
+        "H_SPREAD": {"number_spread": 0.25},
+        "H_VARIETY": {"variety": 8.0},
+        "H_SCARCITY_HALF": {"scarcity": 0.5},
+        "H_SCARCITY_15": {"scarcity": 1.5},
+        "H_SCARCITY_2": {"scarcity": 2.0},
+        "H_SCARCITY_HIDDEN": {"scarcity": 1.0, "hidden_vps": 0.5},
+    }
+    named = {
+        name: _variant(name, trade_fairness=0.5, **{**plus, **change})
+        for name, change in human.items()
+    }
+    # Finalists at full strength (depth 3), against 3x the earlier
+    # Catanatron+ (1200 games, seed 30000): P_SCARCE 25.9%,
+    # P_SCARCE_HIDDEN 33.6% (now the default).
+    for name, change in {
+        "P_SCARCE": {"scarcity": 1.0},
+        "P_SCARCE_HIDDEN": {"scarcity": 1.0, "hidden_vps": 0.5},
+    }.items():
+        named[name] = _variant(name, trade_fairness=0.5, depth=3, **{**plus, **change})
+    return named | {
         # Should match plain Catanatron (sanity check for the harness).
         "S_STOCK": _variant("S_STOCK", **stock),
         "S_ROBBER": _variant("S_ROBBER", **{**stock, "robber": "leader"}),
