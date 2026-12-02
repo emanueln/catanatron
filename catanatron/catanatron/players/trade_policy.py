@@ -111,6 +111,17 @@ def offered_this_turn(state, color) -> bool:
     return False
 
 
+def can_offer_now(state, color) -> bool:
+    """After rolling, in a normal turn, and no offer made yet this turn."""
+    return not (
+        state.current_prompt != ActionPrompt.PLAY_TURN
+        or state.is_initial_build_phase
+        or state.is_resolving_trade
+        or not player_has_rolled(state, color)
+        or offered_this_turn(state, color)
+    )
+
+
 def propose_trade(game, color, value_fn):
     """An OFFER_TRADE worth making right now, or None.
 
@@ -119,13 +130,7 @@ def propose_trade(game, color, value_fn):
     resource someone at the table actually holds.
     """
     state = game.state
-    if (
-        state.current_prompt != ActionPrompt.PLAY_TURN
-        or state.is_initial_build_phase
-        or state.is_resolving_trade
-        or not player_has_rolled(state, color)
-        or offered_this_turn(state, color)
-    ):
+    if not can_offer_now(state, color):
         return None
 
     hand = get_player_freqdeck(state, color)
@@ -173,13 +178,28 @@ def choose_partner(game, playable_actions):
     return min(confirms, key=partner_vps)
 
 
-def decide_trading(game, color, value_fn, playable_actions, fairness=None):
-    """The trade-related decision for this moment, or None to play normally."""
+def decide_trading(game, color, value_fn, playable_actions, fairness=None, wary=False):
+    """The trade-related decision for this moment, or None to play normally.
+
+    ``wary`` judges trades with players by build tempo and the partner's
+    strength (see trade_tempo) instead of the value function."""
     prompt = game.state.current_prompt
     if prompt == ActionPrompt.DECIDE_TRADE:
+        if wary:
+            from catanatron.players import trade_tempo
+
+            return trade_tempo.decide_trade(game, color, playable_actions)
         return decide_trade(game, color, value_fn, playable_actions, fairness=fairness)
     if prompt == ActionPrompt.DECIDE_ACCEPTEES:
+        if wary:
+            from catanatron.players import trade_tempo
+
+            return trade_tempo.choose_partner(game, playable_actions)
         return choose_partner(game, playable_actions)
     if prompt == ActionPrompt.PLAY_TURN:
+        if wary:
+            from catanatron.players import trade_tempo
+
+            return trade_tempo.propose_trade(game, color)
         return propose_trade(game, color, value_fn)
     return None

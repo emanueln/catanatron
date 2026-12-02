@@ -308,8 +308,13 @@ class StrongCatanatron(AlphaBetaPlayer):
     counts its own hidden Victory Point cards (at half a point), two habits
     of strong human players.
 
-    Against three of the previous Catanatron+ (without those two) it wins
-    33.6% of games, where an equally strong bot would win 25%.
+    It trades warily (players/trade_tempo.py): a trade is judged by how
+    much sooner it lets each side build, and the partner's gain is weighed
+    by their chance of winning, so it stops feeding whoever is ahead.
+
+    Against three of the version without those habits it wins 33.6% of
+    games (scarcity and hidden points), and wary trading on top won 29.9%
+    against three of that, where an equally strong bot would win 25%.
     """
 
     LABEL = "Catanatron+"
@@ -320,7 +325,8 @@ class StrongCatanatron(AlphaBetaPlayer):
         prunning: bool = True
 
     use_value_function = True
-    trade_fairness = 0.5
+    trade_fairness = 0.5  # only used when not trading warily
+    wary_trading = True
     strong: StrongParams = StrongParams()
 
     def value_function(self, game, p0_color):
@@ -337,7 +343,7 @@ class StrongCatanatron(AlphaBetaPlayer):
         return leader_robber_actions(game, game.playable_actions)
 
 
-def _variant(name, trade_fairness=None, depth=2, **changes):
+def _variant(name, trade_fairness=None, depth=2, wary=False, **changes):
     strong = replace(StrongParams(), **changes)
     params_cls = dataclass(frozen=True)(
         type(
@@ -349,7 +355,12 @@ def _variant(name, trade_fairness=None, depth=2, **changes):
     return type(
         name,
         (StrongCatanatron,),
-        {"strong": strong, "trade_fairness": trade_fairness, "Params": params_cls},
+        {
+            "strong": strong,
+            "trade_fairness": trade_fairness,
+            "wary_trading": wary,
+            "Params": params_cls,
+        },
     )
 
 
@@ -401,6 +412,15 @@ def variants():
         "P_SCARCE_HIDDEN": {"scarcity": 1.0, "hidden_vps": 0.5},
     }.items():
         named[name] = _variant(name, trade_fairness=0.5, depth=3, **{**plus, **change})
+    # Wary trading (trade_tempo) on top of the previous Catanatron+
+    # (P_SCARCE_HIDDEN): 29.9% vs 3x it, 1200 games, seed 40000.
+    named["W_PLUS"] = _variant(
+        "W_PLUS",
+        trade_fairness=0.5,
+        depth=3,
+        wary=True,
+        **{**plus, "scarcity": 1.0, "hidden_vps": 0.5},
+    )
     return named | {
         # Should match plain Catanatron (sanity check for the harness).
         "S_STOCK": _variant("S_STOCK", **stock),

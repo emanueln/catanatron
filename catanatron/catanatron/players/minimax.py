@@ -43,6 +43,8 @@ class AlphaBetaPlayer(Player):
     #: If set, only accept trades worth at least this fraction of what they
     #: give the offerer (see trade_policy.decide_trade).
     trade_fairness = None
+    #: True: judge trades by build tempo and partner strength (trade_tempo).
+    wary_trading = False
 
     @property
     def value_fn_builder_name(self):
@@ -63,7 +65,12 @@ class AlphaBetaPlayer(Player):
             self.value_function if self.use_value_function else None,
         )
         trade = decide_trading(
-            game, self.color, value_fn, playable_actions, fairness=self.trade_fairness
+            game,
+            self.color,
+            value_fn,
+            playable_actions,
+            fairness=self.trade_fairness,
+            wary=self.wary_trading,
         )
         if trade is not None:
             return trade
