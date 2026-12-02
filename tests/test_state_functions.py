@@ -76,3 +76,16 @@ def test_longest_road_vps_removed_when_tile_returns_to_supply():
     assert state.player_state[f"{key}_HAS_ROAD"] is False
     assert state.player_state[f"{key}_VICTORY_POINTS"] == 2
     assert state.player_state[f"{key}_ACTUAL_VICTORY_POINTS"] == 2
+
+
+def test_starting_roads_record_their_length():
+    from catanatron.game import Game
+    from catanatron.models.player import Color, RandomPlayer
+    from catanatron.state_functions import player_key
+
+    game = Game([RandomPlayer(c) for c in (Color.RED, Color.BLUE)], seed=1)
+    while game.state.is_initial_build_phase:
+        game.play_tick()
+    for color in game.state.colors:
+        key = player_key(game.state, color)
+        assert game.state.player_state[f"{key}_LONGEST_ROAD_LENGTH"] == 1

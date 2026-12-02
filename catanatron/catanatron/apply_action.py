@@ -179,8 +179,12 @@ def apply_build_settlement(state: State, action: Action):
 def apply_build_road(state: State, action: Action):
     edge = action.value
     if state.is_initial_build_phase:
-        state.board.build_road(action.color, edge)
+        previous_road_color, road_color, road_lengths = state.board.build_road(
+            action.color, edge
+        )
         build_road(state, action.color, edge, True)
+        # Record the starting roads' length too (no one can reach 5 yet).
+        maintain_longest_road(state, previous_road_color, road_color, road_lengths)
 
         # state.current_player_index depend on what index are we
         # state.current_prompt too

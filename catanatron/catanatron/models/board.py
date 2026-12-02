@@ -388,8 +388,17 @@ class Board:
 
 
 def longest_acyclic_path(board: Board, node_set: Set[int], color: Color):
+    # A route may also start at an enemy building it runs into (and end at
+    # another): those nodes are not in the component, so add them as starts.
+    starts = set(node_set)
+    for node in node_set:
+        for neighbor_node in STATIC_GRAPH.neighbors(node):
+            if board.is_enemy_node(neighbor_node, color) and board.is_friendly_road(
+                tuple(sorted((node, neighbor_node))), color
+            ):
+                starts.add(neighbor_node)
     paths = []
-    for start_node in node_set:
+    for start_node in starts:
         # do DFS when reach leaf node, stop and add to paths
         paths_from_this_node = []
         agenda: List[Tuple[int, Any]] = [(start_node, [])]

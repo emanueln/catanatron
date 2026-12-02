@@ -2,7 +2,7 @@ import pytest
 
 from catanatron.models.map import MINI_MAP_TEMPLATE, CatanMap
 from catanatron.models.enums import RESOURCES
-from catanatron.models.board import Board, get_node_distances
+from catanatron.models.board import Board, get_node_distances, longest_acyclic_path
 from catanatron.models.player import Color
 
 
@@ -522,3 +522,15 @@ def test_blocking_a_road_end_after_a_loop_cut_removes_it_from_every_component():
     for component in board.find_connected_components(Color.RED):
         assert 13 not in component
     assert (13, 34) not in board.buildable_edges(Color.RED)
+
+
+def test_a_route_between_two_enemy_settlements_counts_every_road():
+    """Roads leading into enemy buildings at both ends all count."""
+    board = Board()
+    board.build_settlement(Color.RED, 12, initial_build_phase=True)
+    for edge in ((12, 3), (3, 4), (12, 13), (13, 14)):
+        board.build_road(Color.RED, edge)
+    board.build_settlement(Color.BLUE, 4, initial_build_phase=True)
+    board.build_settlement(Color.WHITE, 14, initial_build_phase=True)
+    (component,) = board.connected_components[Color.RED]
+    assert len(longest_acyclic_path(board, component, Color.RED)) == 4  # 4-3-12-13-14
