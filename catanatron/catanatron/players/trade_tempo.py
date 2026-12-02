@@ -100,8 +100,9 @@ def _rounds_until(hand, cost, rates, ratios):
     return None
 
 
-def _builds(game, color):
-    """(worth, cost) for each build this player could aim for next."""
+def _builds(game, color, with_kind=False):
+    """(worth, cost) for each build this player could aim for next, or
+    (kind, (worth, cost)) with `with_kind`."""
     state = game.state
     key = player_key(state, color)
     builds = []
@@ -117,20 +118,32 @@ def _builds(game, color):
             builds.append((BUILD_WORTH["far_settlement"], ROAD_AND_SETTLEMENT_COST))
     if state.development_listdeck:
         builds.append((BUILD_WORTH["dev_card"], DEVELOPMENT_CARD_COST_FREQDECK))
+    if with_kind:
+        return [(_kind_of(cost), (w, cost)) for w, cost in builds]
     return builds
 
 
-def hand_tempo(game, color, hand):
+def _kind_of(cost):
+    return {
+        tuple(CITY_COST_FREQDECK): "city",
+        tuple(SETTLEMENT_COST_FREQDECK): "settlement",
+        tuple(ROAD_AND_SETTLEMENT_COST): "far_settlement",
+        tuple(DEVELOPMENT_CARD_COST_FREQDECK): "dev_card",
+    }[tuple(cost)]
+
+
+def hand_tempo(game, color, hand, rates=None, worth=None):
     """How soon this hand lets `color` build: each build it could aim for,
     discounted by how many rounds away it is, summed (a trade that speeds up
-    any of them helps)."""
-    rates = _rates(game, color)
+    any of them helps). `rates`: cards per round, if already known; `worth`
+    overrides BUILD_WORTH entries."""
+    rates = _rates(game, color) if rates is None else rates
     ratios = _port_ratios(game.state, color)
     total = 0.0
-    for worth, cost in _builds(game, color):
+    for kind, (base_worth, cost) in _builds(game, color, with_kind=True):
         t = _rounds_until(hand, cost, rates, ratios)
         if t is not None:
-            total += worth * DISCOUNT**t
+            total += (worth or {}).get(kind, base_worth) * DISCOUNT**t
     return total
 
 

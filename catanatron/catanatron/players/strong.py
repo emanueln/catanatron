@@ -28,7 +28,9 @@ from catanatron.features import (
 )
 from catanatron.models.enums import CITY, RESOURCES, SETTLEMENT, ActionType
 from catanatron.models.map import number_probability
+from catanatron.models.board import STATIC_GRAPH
 from catanatron.players.minimax import AlphaBetaPlayer
+from catanatron.players.trade_tempo import hand_tempo
 from catanatron.players.tree_search_utils import list_prunned_actions
 from catanatron.players.value import DEFAULT_WEIGHTS, value_production
 from catanatron.state_functions import (
@@ -76,6 +78,24 @@ class StrongParams:
     number_spread: float = 0.0
     #: Bonus per distinct resource produced, in pips (stock: 4).
     variety: float = 4.0
+    #: How soon the hand lets us build (trade_tempo.hand_tempo, roughly in
+    #: points), times this fraction of a public point; discounted for the
+    #: chance of losing half the hand to a 7 when over the limit (stock: 0,
+    #: the hand only counts through tiny card-count and synergy terms).
+    tempo: float = 0.2
+    #: The best open settlement spot within TARGET_ROADS roads: its
+    #: production times this, times target_discount per road still needed
+    #: (stock: 0; only spots one road away count, and barely).
+    target: float = 0.0
+    target_discount: float = 0.6
+    #: Settlements before cities: in the tempo term, while we still have
+    #: settlements to place, a settlement is worth this and a city 2 - this
+    #: (stock: both 1).
+    settlement_worth: float = 1.0
+    #: Longest Road race, in fractions of its 2 points: a player without the
+    #: title is credited 2 * lr_race * 0.6 ** (roads still needed to take it)
+    #: (stock: 0; road length is a rounding error until the title moves).
+    lr_race: float = 0.0
     weights: dict = field(default_factory=lambda: dict(DEFAULT_WEIGHTS))
 
 
@@ -123,6 +143,49 @@ def _number_spread(state, color):
             if tile.resource is not None and tile is not robbed:
                 numbers.add(tile.number)
     return sum(number_probability(n) for n in numbers)
+
+
+TARGET_ROADS = 3
+
+
+def _best_target(state, color, scarce, discount):
+    """Best open settlement spot reachable by building roads, as production
+    discounted by the roads still needed (0 roads: buildable now)."""
+    board = state.board
+    board_map = board.map
+    occupied = board.buildings
+    starts = {n for comp in board.connected_components[color] for n in comp}
+    if not starts:
+        return 0.0
+    # 0-1 BFS: own roads are free, empty edges cost a road, other players'
+    # roads and buildings block.
+    dist = {n: 0 for n in starts}
+    frontier = list(starts)
+    best = 0.0
+    while frontier:
+        next_frontier = []
+        for node in frontier:
+            d = dist[node]
+            if node in board.board_buildable_ids:
+                production = board_map.node_production[node]
+                value = sum(
+                    p * (scarce[r] if scarce else 1.0) for r, p in production.items()
+                )
+                best = max(best, value * discount**d)
+            for neighbor in STATIC_GRAPH.neighbors(node):
+                if neighbor not in board_map.land_nodes:
+                    continue
+                owner = board.roads.get((node, neighbor))
+                if owner is not None and owner != color:
+                    continue
+                if neighbor in occupied and occupied[neighbor][0] != color:
+                    continue
+                nd = d + (0 if owner == color else 1)
+                if nd <= TARGET_ROADS and nd < dist.get(neighbor, TARGET_ROADS + 1):
+                    dist[neighbor] = nd
+                    (frontier if nd == d else next_frontier).append(neighbor)
+        frontier = next_frontier
+    return best
 
 
 def _port_value(state, color, sample, p2, p3):
@@ -173,6 +236,10 @@ def strong_value_fn(params: StrongParams):
             production += _port_value(
                 state, p0_color, sample, params.port_2to1, params.port_3to1
             )
+        if params.target:
+            production += params.target * _best_target(
+                state, p0_color, scarce, params.target_discount
+            )
         enemy_production = sum(
             weight * _production_value(sample, f"P{i}", scarce)
             for i, weight in _enemy_weights(game, p0_color, params.enemies).items()
@@ -222,6 +289,35 @@ def strong_value_fn(params: StrongParams):
         if params.hidden_vps:
             hidden = state.player_state[f"{key}_ACTUAL_VICTORY_POINTS"] - vps
             vps += params.hidden_vps * hidden
+        if params.tempo:
+            n = len(state.colors)
+            rates = [n * sample[f"EFFECTIVE_P0_{r}_PRODUCTION"] for r in RESOURCES]
+            hand_cards = [hand[f"P0_{r}_IN_HAND"] for r in RESOURCES]
+            worth = None
+            if params.settlement_worth != 1.0 and state.player_state[
+                f"{key}_SETTLEMENTS_AVAILABLE"
+            ]:
+                worth = {
+                    "settlement": params.settlement_worth,
+                    "far_settlement": 0.9 * params.settlement_worth,
+                    "city": 2.0 - params.settlement_worth,
+                }
+            tempo = hand_tempo(game, p0_color, hand_cards, rates, worth)
+            if num_in_hand > state.discard_limit:
+                # A 7 before our next turn (about 1 - (5/6)^(n-1)) costs half.
+                tempo *= 1 - 0.5 * (1 - (5 / 6) ** (n - 1))
+            vps += params.tempo * tempo
+        if params.lr_race and not state.player_state[f"{key}_HAS_ROAD"]:
+            holder_length = max(
+                (
+                    state.player_state[f"{player_key(state, c)}_LONGEST_ROAD_LENGTH"]
+                    for c in state.colors
+                    if state.player_state[f"{player_key(state, c)}_HAS_ROAD"]
+                ),
+                default=4,
+            )
+            needed = max(holder_length + 1, 5) - longest_road_length
+            vps += params.lr_race * 2 * 0.6 ** max(needed, 0)
 
         return float(
             vps * w["public_vps"]
@@ -312,9 +408,13 @@ class StrongCatanatron(AlphaBetaPlayer):
     much sooner it lets each side build, and the partner's gain is weighed
     by their chance of winning, so it stops feeding whoever is ahead.
 
-    Against three of the version without those habits it wins 33.6% of
-    games (scarcity and hidden points), and wary trading on top won 29.9%
-    against three of that, where an equally strong bot would win 25%.
+    And it values its hand by how soon it lets it build (the tempo term),
+    so it saves toward what it can almost afford instead of frittering
+    cards away.
+
+    Each habit was measured against three of the version before it, where
+    an equally strong bot wins 25%: scarcity and hidden points 33.6%, wary
+    trading 29.9%, exact chance nodes 28.7%, tempo 33.4%.
     """
 
     LABEL = "Catanatron+"
@@ -377,6 +477,10 @@ def variants():
         scarcity=0.0,
         number_spread=0.0,
         variety=4.0,
+        tempo=0.0,
+        target=0.0,
+        settlement_worth=1.0,
+        lr_race=0.0,
     )
     # Human-strategy terms, each on top of the earlier Catanatron+ at depth 2
     # (so screening is fast); H_BASE is the reference to beat. Measured
@@ -412,6 +516,28 @@ def variants():
         "P_SCARCE_HIDDEN": {"scarcity": 1.0, "hidden_vps": 0.5},
     }.items():
         named[name] = _variant(name, trade_fairness=0.5, depth=3, **{**plus, **change})
+    # Planning terms and a strategy video's advice, on the previous
+    # Catanatron+ (no tempo) at depth 2; T_BASE is the reference. Against
+    # 3x CATANATRON, 1200 games, seed 80000: T_BASE 54.1%, T_TEMPO_01 55.6%,
+    # T_TEMPO_02 60.7%, T_TEMPO_05 52.4%, T_TARGET 55.5%, T_TEMPO_TARGET
+    # 60.7%, T_SETTLE_FIRST 59.9%, T_LR 35.9%, T_TEMPO_LR 58.5%.
+    # P_TEMPO (depth 3, tempo 0.2, now the default) won 33.4% against 3x
+    # the previous Catanatron+ (seed 90000).
+    for name, change in {
+        "T_BASE": {},
+        "T_TEMPO_02": {"tempo": 0.2},
+        "T_TEMPO_05": {"tempo": 0.5},
+        "T_TARGET": {"target": 0.3},
+        "T_TEMPO_TARGET": {"tempo": 0.2, "target": 0.3},
+        "T_SETTLE_FIRST": {"tempo": 0.2, "settlement_worth": 1.3},
+        "T_LR": {"lr_race": 0.3},
+        "T_TEMPO_01": {"tempo": 0.1},
+        "T_TEMPO_LR": {"tempo": 0.2, "lr_race": 0.05},
+    }.items():
+        named[name] = _variant(name, depth=2, wary=True, **{"tempo": 0.0, **change})
+    named["P_TEMPO"] = _variant("P_TEMPO", depth=3, wary=True, tempo=0.2)
+    # The previous Catanatron+, for measuring against.
+    named["STRONG_NO_TEMPO"] = _variant("STRONG_NO_TEMPO", depth=3, wary=True, tempo=0.0)
     # Wary trading (trade_tempo) on top of the previous Catanatron+
     # (P_SCARCE_HIDDEN): 29.9% vs 3x it, 1200 games, seed 40000.
     named["W_PLUS"] = _variant(
@@ -423,7 +549,11 @@ def variants():
     )
     # The previous Catanatron+ with the old, broken chance nodes in its
     # search (dev-card peeking, random roll branches).
-    named["STRONG_OLD"] = type("STRONG_OLD", (StrongCatanatron,), {"exact_outcomes": False})
+    named["STRONG_OLD"] = type(
+        "STRONG_OLD",
+        (StrongCatanatron,),
+        {"exact_outcomes": False, "strong": replace(StrongParams(), tempo=0.0)},
+    )
     return named | {
         # Should match plain Catanatron (sanity check for the harness).
         "S_STOCK": _variant("S_STOCK", **stock),

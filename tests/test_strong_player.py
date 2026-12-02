@@ -198,3 +198,50 @@ def test_number_spread_counts_each_number_once():
     assert _number_spread(game.state, color) == pytest.approx(
         sum(number_probability(n) for n in numbers)
     )
+
+
+# --- Planning terms -------------------------------------------------------
+
+
+def _after_setup(seed=5):
+    game = Game([SimplePlayer(c) for c in COLORS], seed=seed)
+    while game.state.is_initial_build_phase:
+        game.play_tick()
+    return game
+
+
+def test_best_target_counts_spots_buildable_now_at_full_value():
+    from catanatron.players.strong import _best_target
+
+    game = _after_setup()
+    state = game.state
+    color = state.colors[0]
+    board_map = state.board.map
+    now = [sum(board_map.node_production[n].values()) for n in state.board.buildable_node_ids(color)]
+    # With no credit for spots further away, only spots buildable now count.
+    assert _best_target(state, color, None, 0.0) == pytest.approx(max(now, default=0.0))
+    # Spots further away can only add.
+    assert _best_target(state, color, None, 0.6) >= _best_target(state, color, None, 0.0)
+
+
+def test_longest_road_race_credits_closing_in_on_the_title():
+    game = _after_setup()
+    state = game.state
+    color = state.colors[0]
+    key = player_key(state, color)
+    state.player_state[f"{key}_LONGEST_ROAD_LENGTH"] = 4  # one road from the title
+    plain = strong_value_fn(StrongParams())(game, color)
+    racing = strong_value_fn(StrongParams(lr_race=0.3))(game, color)
+    assert racing - plain == pytest.approx(0.3 * 2 * 0.6 * DEFAULT_WEIGHTS["public_vps"], rel=1e-6)
+
+
+def test_tempo_values_a_hand_that_is_one_card_from_a_settlement():
+    game = _after_setup()
+    state = game.state
+    color = state.colors[0]
+    clear_hand(state, color)
+    give(state, color, wood=1, brick=1, sheep=1)
+    without = strong_value_fn(StrongParams(tempo=0.2))(game, color)
+    give(state, color, wheat=1)
+    complete = strong_value_fn(StrongParams(tempo=0.2))(game, color)
+    assert complete > without
