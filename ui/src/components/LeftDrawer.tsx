@@ -32,13 +32,13 @@ function PerspectiveToggle({ gameState }: { gameState: GameState }) {
       onClick={() =>
         dispatch({
           type: ACTIONS.SET_PERSPECTIVE,
-          data: seated ? null : humanColor,
+          data: seated ? null : "HUMAN",
         })
       }
       title={
         seated
-          ? "Bot hands are hidden. Click to show every hand."
-          : "Every hand is face up. Click to hide the bots' hands."
+          ? "Bots' cards, development cards included, are hidden. Click to peek at every hand."
+          : "Every hand is face up. Click to hide the bots' cards again."
       }
     >
       {seated ? "🙈 Bot hands hidden" : "👁 All hands visible"}

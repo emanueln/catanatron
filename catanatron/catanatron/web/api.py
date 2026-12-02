@@ -269,10 +269,20 @@ def _perspective(game):
 
     Without it the browser gets the spectator's view, which is every hand
     face up. This is a display mode, not a secret: the client picks it.
+
+    ``?as=HUMAN`` means the human player's seat, so a browser that does not
+    know its color yet still sees only its own hand: other players' cards,
+    development cards included, show as counts. Once the game is over (or
+    when no human is seated) it is the spectator's view, hands revealed.
     """
     color = request.args.get("as")
     if color is None:
         return None
+    if color.upper() == "HUMAN":
+        if game.winning_color() is not None:
+            return None
+        humans = [p.color.value for p in game.state.players if not p.is_bot]
+        return humans[0] if humans else None
     seated = [c.value for c in game.state.colors]
     if color.upper() not in seated:
         abort(400, description=f"'as' must be one of {', '.join(seated)}")

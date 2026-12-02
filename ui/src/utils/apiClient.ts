@@ -87,14 +87,16 @@ export async function createGame({
 
 /**
  * Whose eyes the server renders state through. A seat sees the other hands as
- * counts rather than cards; null watches as a spectator, every hand face up.
+ * counts rather than cards; "HUMAN" is the human player's seat (spectator
+ * once the game is over, or with no human seated); null watches as a
+ * spectator, every hand face up.
  *
  * It lives here rather than as an argument because every request carries it,
  * and a call site that forgot would silently show the whole table again.
  */
-let perspective: Color | null = null;
+let perspective: Color | "HUMAN" | null = "HUMAN";
 
-export function setPerspective(color: Color | null) {
+export function setPerspective(color: Color | "HUMAN" | null) {
   perspective = color;
 }
 

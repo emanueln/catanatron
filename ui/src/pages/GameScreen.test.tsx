@@ -93,9 +93,9 @@ test("loads a persisted API state into the real gameplay controls", async () => 
   expect(screen.getAllByTitle(/^Victory Points/).length).toBeGreaterThan(0);
   expect(screen.getByTestId("state-index")).toHaveTextContent("12");
   expect(getState).toHaveBeenCalledWith("game-123", undefined);
-  // Spectator by default: every request carries the perspective, so it is set
-  // before the first fetch rather than passed at each call site.
-  expect(setPerspective).toHaveBeenCalledWith(null);
+  // The human's seat by default: every request carries the perspective, so
+  // it is set before the first fetch rather than passed at each call site.
+  expect(setPerspective).toHaveBeenCalledWith("HUMAN");
   expect(postAction).not.toHaveBeenCalled();
 });
 

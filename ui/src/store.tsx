@@ -3,11 +3,15 @@ import ACTIONS from "./actions";
 import { type Color, type GameState } from "./utils/api.types";
 import { computeRollGains, type RollGains } from "./utils/gains";
 
+export type Perspective = Color | "HUMAN" | null;
+
 export type CatanState = {
   gameState: GameState | null; // TODO
-  /** Whose eyes to see the table through. null watches as a spectator, with
+  /** Whose eyes to see the table through. "HUMAN" (the default) is the human
+   * player's seat: everyone else's cards, development cards included, show
+   * only as counts, until the game ends. null watches as a spectator, with
    * every hand face up. */
-  perspective: Color | null;
+  perspective: Perspective;
   freeRoadsAvailable: number;
   isBuildingRoad: boolean;
   isBuildingSettlement: boolean;
@@ -28,7 +32,7 @@ type ReducerAction = {
 
 const initialState: CatanState = {
   gameState: null,
-  perspective: null,
+  perspective: "HUMAN",
   // UI
   isBuildingRoad: false,
   isBuildingSettlement: false,

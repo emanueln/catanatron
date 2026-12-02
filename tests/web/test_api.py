@@ -335,6 +335,33 @@ def test_asking_for_a_seat_hides_the_other_hands(client):
     assert f"P{theirs}_NUM_RESOURCES_IN_HAND" in data["player_state"]
 
 
+def test_as_human_shows_only_the_human_players_hand(client):
+    game_id = json.loads(
+        client.post("/api/games", json={"players": ["R", "HUMAN"]}).data
+    )["game_id"]
+    data = json.loads(client.get(f"/api/games/{game_id}/states/latest?as=HUMAN").data)
+    human = next(s["color"] for s in data["seats"] if not s["is_bot"])
+    mine = data["colors"].index(human)
+    bot = (mine + 1) % len(data["colors"])
+    state = data["player_state"]
+    assert f"P{mine}_WOOD_IN_HAND" in state
+    assert f"P{mine}_KNIGHT_IN_HAND" in state
+    # The bot's hand, development cards included, shows only as counts.
+    for hidden in ("WOOD_IN_HAND", "KNIGHT_IN_HAND", "VICTORY_POINT_IN_HAND", "ACTUAL_VICTORY_POINTS"):
+        assert f"P{bot}_{hidden}" not in state
+    assert f"P{bot}_NUM_RESOURCES_IN_HAND" in state
+    assert f"P{bot}_NUM_DEVELOPMENT_CARDS_IN_HAND" in state
+
+
+def test_as_human_watches_as_a_spectator_when_no_one_is_human(client):
+    game_id = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)[
+        "game_id"
+    ]
+    data = json.loads(client.get(f"/api/games/{game_id}/states/latest?as=HUMAN").data)
+    assert "P0_WOOD_IN_HAND" in data["player_state"]
+    assert "P1_WOOD_IN_HAND" in data["player_state"]
+
+
 def test_asking_for_a_seat_that_is_not_playing_is_a_400(client):
     game_id = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)[
         "game_id"
