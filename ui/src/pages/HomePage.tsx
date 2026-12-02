@@ -61,7 +61,8 @@ export default function HomePage() {
   const [mapTemplate, setMapTemplate] = useState<MapTemplate>("BASE");
   const [vpsToWin, setVpsToWin] = useState(10);
   const [discardLimit, setDiscardLimit] = useState(7);
-  const [friendlyRobber, setFriendlyRobber] = useState(true);
+  // Not in the official rules, so off unless asked for.
+  const [friendlyRobber, setFriendlyRobber] = useState(false);
   const [startingCardsFromBoth, setStartingCardsFromBoth] = useState(false);
   const [players, setPlayers] = useState<PlayerKey[]>([
     "HUMAN",
@@ -201,7 +202,7 @@ export default function HomePage() {
               <div className="rule-toggles">
                 <RuleToggle
                   label="Friendly Robber"
-                  help="Prevent robber placement on tiles touching opponents with 2 victory points."
+                  help="Players with 2 or fewer points are protected: the robber can't go on their tiles. Early on, that can leave only the desert and your own tiles."
                   checked={friendlyRobber}
                   onChange={setFriendlyRobber}
                 />
