@@ -30,6 +30,12 @@ type ReducerAction = {
   data?: any; // TODO find exact types
 };
 
+const NOT_BUILDING = {
+  isBuildingRoad: false,
+  isBuildingSettlement: false,
+  isBuildingCity: false,
+};
+
 const initialState: CatanState = {
   gameState: null,
   perspective: "HUMAN",
@@ -86,12 +92,15 @@ const StateProvider = ({ children }: { children: React.ReactNode }) => {
             isPlayingYearOfPlenty: false,
             isMovingRobber: false,
           };
+        // One build at a time: picking another replaces it.
         case ACTIONS.TOGGLE_BUILDING_ROAD:
-          return { ...state, isBuildingRoad: !state.isBuildingRoad };
+          return { ...state, ...NOT_BUILDING, isBuildingRoad: !state.isBuildingRoad };
         case ACTIONS.SET_IS_BUILDING_SETTLEMENT:
-          return { ...state, isBuildingSettlement: true };
+          return { ...state, ...NOT_BUILDING, isBuildingSettlement: true };
         case ACTIONS.SET_IS_BUILDING_CITY:
-          return { ...state, isBuildingCity: true };
+          return { ...state, ...NOT_BUILDING, isBuildingCity: true };
+        case ACTIONS.CANCEL_BUILD:
+          return { ...state, ...NOT_BUILDING };
         case ACTIONS.SET_IS_PLAYING_MONOPOLY:
           return { ...state, isPlayingMonopoly: true };
         case ACTIONS.CANCEL_MONOPOLY:

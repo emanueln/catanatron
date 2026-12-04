@@ -15,6 +15,7 @@ import CasinoIcon from "@mui/icons-material/Casino";
 import NavigateNextIcon from "@mui/icons-material/NavigateNext";
 import ReplayIcon from "@mui/icons-material/Replay";
 import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
+import CloseIcon from "@mui/icons-material/Close";
 import MenuItem from "@mui/material/MenuItem";
 import ClickAwayListener from "@mui/material/ClickAwayListener";
 import Grow from "@mui/material/Grow";
@@ -94,6 +95,20 @@ function PlayButtons() {
     isPlayingYearOfPlenty,
     isRoadBuilding,
   } = state;
+  // Picked a road, settlement or city but changed your mind.
+  const isBuilding =
+    state.isBuildingRoad || state.isBuildingSettlement || state.isBuildingCity;
+  const cancelBuild = useCallback(() => {
+    dispatch({ type: ACTIONS.CANCEL_BUILD });
+  }, [dispatch]);
+  useEffect(() => {
+    if (!isBuilding) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") cancelBuild();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isBuilding, cancelBuild]);
   if (gameState === null) {
     return null;
   }
@@ -321,6 +336,18 @@ function PlayButtons() {
       >
         Build
       </OptionsButton>
+      {isBuilding && (
+        <Button
+          variant="outlined"
+          color="inherit"
+          className="cancel-build"
+          startIcon={<CloseIcon />}
+          onClick={cancelBuild}
+          title="Stop placing this build (Esc)"
+        >
+          Cancel {state.isBuildingRoad ? "road" : state.isBuildingSettlement ? "settlement" : "city"}
+        </Button>
+      )}
       <OptionsButton
         disabled={playableDevCardTypes.size === 0 || isPlayingDevCard}
         menuListId="use-menu-list"

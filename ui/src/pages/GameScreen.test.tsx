@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -145,4 +145,37 @@ test("loads a historical state without advancing bots in replay mode", async () 
   expect(getState).toHaveBeenCalledWith("game-123", "7");
   expect(postAction).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Roll" })).not.toBeInTheDocument();
+});
+
+test("a road, settlement or city you picked can be cancelled", async () => {
+  const state = makeGameState({
+    current_playable_actions: [
+      ["BLUE", "BUILD_SETTLEMENT", 3],
+      ["BLUE", "BUILD_ROAD", [3, 4]],
+      ["BLUE", "END_TURN", null],
+    ] as GameState["current_playable_actions"],
+  });
+  state.player_state[`P${state.colors.indexOf("BLUE")}_HAS_ROLLED`] = true;
+  vi.mocked(getState).mockResolvedValue(state);
+  renderGameScreen();
+  await screen.findByTestId("board");
+
+  fireEvent.click(screen.getByRole("link", { name: "Build" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /Settlement/ }));
+  expect(screen.getByRole("button", { name: "Cancel settlement" })).toBeInTheDocument();
+
+  // Picking another build replaces it rather than adding to it.
+  fireEvent.click(screen.getByRole("link", { name: "Build" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /Road/ }));
+  expect(screen.getByRole("button", { name: "Cancel road" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Cancel settlement" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel road" }));
+  expect(screen.queryByRole("button", { name: /^Cancel/ })).toBeNull();
+
+  fireEvent.click(screen.getByRole("link", { name: "Build" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /Settlement/ }));
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.queryByRole("button", { name: /^Cancel/ })).toBeNull();
+  expect(postAction).not.toHaveBeenCalled();
 });
