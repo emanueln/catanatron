@@ -132,22 +132,30 @@ def test_get_game_not_found(client):
     assert response.status_code == 404
 
 
-def test_post_action_bot_turn(client):
-    """Test posting an action when it's a bot's turn."""
-    # Create a game with at least one bot (RANDOM is a bot)
-    post_response = client.post("/api/games", json={"players": ["R", "HUMAN"]})
-    assert post_response.status_code == 200
-    game_id = json.loads(post_response.data)["game_id"]
+def test_an_empty_post_moves_bots_but_never_the_human(client):
+    """An empty post advances a bot; on the human's turn it does nothing."""
+    game_id = json.loads(client.post("/api/games", json={"players": ["R", "HUMAN"]}).data)[
+        "game_id"
+    ]
+    state = json.loads(client.get(f"/api/games/{game_id}/states/latest").data)
+    human = next(s["color"] for s in state["seats"] if not s["is_bot"])
+    bot_moved = False
+    while state["current_color"] != human:
+        after = json.loads(client.post(f"/api/games/{game_id}/actions", json={}).data)
+        assert len(after["action_records"]) > len(state["action_records"])
+        state, bot_moved = after, True
+    if not bot_moved:  # The human sits first: give the bot a turn to check.
+        pick = state["current_playable_actions"][0]
+        client.post(f"/api/games/{game_id}/actions", json=pick)
+        state = json.loads(client.get(f"/api/games/{game_id}/states/latest").data)
+        while state["current_color"] != human:
+            after = json.loads(client.post(f"/api/games/{game_id}/actions", json={}).data)
+            assert len(after["action_records"]) > len(state["action_records"])
+            state = after
 
-    data_before_res = client.get(f"/api/games/{game_id}/states/latest")
-    data_before = json.loads(data_before_res.data)
-
-    after_action_res = client.post(f"/api/games/{game_id}/actions", json={})
-    assert after_action_res.status_code == 200
-    data_after = json.loads(after_action_res.data)
-
-    # Check if game state progressed, e.g., turn changed or actions list grew
-    assert len(data_after["action_records"]) > len(data_before["action_records"])
+    again = json.loads(client.post(f"/api/games/{game_id}/actions", json={}).data)
+    assert again["state_index"] == state["state_index"]
+    assert again["current_color"] == human
 
 
 def test_repeated_bot_actions_advance_latest_state(client):

@@ -203,11 +203,15 @@ def post_action_endpoint(game_id):
             mimetype="application/json",
         )
 
-    # TODO: remove `or body_is_empty` when fully implement actions in FE
     body_is_empty = (not request.data) or request.json is None or request.json == {}
-    if game.state.current_player().is_bot or body_is_empty:
+    if game.state.current_player().is_bot:
         game.play_tick()
         upsert_game_state(game)
+    elif body_is_empty:
+        # "Advance the bots" arrived on a human's turn: two such requests can
+        # race (a second tab, a doubled effect), and the second must not
+        # move the human's seat for them. Only the human plays their seat.
+        pass
     else:
         try:
             action = action_from_json(request.json)
