@@ -13,6 +13,7 @@ from catanatron.web.models import (
 from catanatron.serialization import action_from_json, web_view
 from catanatron.models.player import Color, HumanPlayer
 from catanatron.game import Game
+from catanatron.models.enums import ActionPrompt, ActionType
 from catanatron.models.map import build_map
 from catanatron.players.minimax import AlphaBetaPlayer
 from catanatron.registry import REGISTRY, describe, SpecError
@@ -169,6 +170,26 @@ def get_game_endpoint(game_id, state_index):
     )
 
 
+def pass_on_trades_you_cannot_take(game):
+    """Refuse, for a human, an offer they don't hold the cards to accept.
+
+    Their only choice is to say no, so waiting on the browser for it just
+    stalls the table. Returns whether anything was played.
+    """
+    played = False
+    while (
+        game.winning_color() is None
+        and game.state.current_prompt == ActionPrompt.DECIDE_TRADE
+        and not game.state.current_player().is_bot
+    ):
+        options = {a.action_type for a in game.playable_actions}
+        if options != {ActionType.REJECT_TRADE}:
+            break
+        game.execute(game.playable_actions[0])
+        played = True
+    return played
+
+
 @bp.route("/games/<string:game_id>/actions", methods=["POST"])
 def post_action_endpoint(game_id):
     game = get_game_state(game_id)
@@ -193,6 +214,8 @@ def post_action_endpoint(game_id):
             game.execute(action)
         except (ValueError, KeyError, IndexError, TypeError) as error:
             abort(400, description=f"Invalid action: {error}")
+        upsert_game_state(game)
+    if pass_on_trades_you_cannot_take(game):
         upsert_game_state(game)
 
     return Response(

@@ -584,3 +584,43 @@ def test_terminal_human_is_not_offered_or_seatable(client):
     assert "H" not in keys
     response = client.post("/api/games", json={"players": ["H", "CATANATRON"]})
     assert response.status_code == 400
+
+
+# ===== trades a human can't take =====
+def _offer_to_a_human(human_has_sheep):
+    from catanatron.models.enums import Action, ActionPrompt, ActionType
+    from catanatron.models.player import SimplePlayer
+    from catanatron.web.players import WebHumanPlayer
+    from tests.test_trade_policy import freqdeck, game_ready_to_trade, give
+
+    players = [SimplePlayer(Color.RED), WebHumanPlayer(Color.BLUE)]
+    game = game_ready_to_trade(players, offerer_index=0)
+    offerer, human = game.state.colors
+    give(game.state, offerer, wheat=1)
+    if human_has_sheep:
+        give(game.state, human, sheep=1)
+    game.execute(
+        Action(offerer, ActionType.OFFER_TRADE, tuple(freqdeck(wheat=1) + freqdeck(sheep=1)))
+    )
+    assert game.state.current_prompt == ActionPrompt.DECIDE_TRADE
+    return game, human
+
+
+def test_a_trade_the_human_cannot_take_is_refused_for_them():
+    from catanatron.models.enums import ActionPrompt, ActionType
+    from catanatron.web.api import pass_on_trades_you_cannot_take
+
+    game, human = _offer_to_a_human(human_has_sheep=False)
+    assert pass_on_trades_you_cannot_take(game)
+    assert game.state.current_prompt != ActionPrompt.DECIDE_TRADE
+    last = game.state.action_records[-1].action
+    assert (last.color, last.action_type) == (human, ActionType.REJECT_TRADE)
+
+
+def test_a_trade_the_human_can_take_waits_for_them():
+    from catanatron.models.enums import ActionPrompt
+    from catanatron.web.api import pass_on_trades_you_cannot_take
+
+    game, _ = _offer_to_a_human(human_has_sheep=True)
+    assert not pass_on_trades_you_cannot_take(game)
+    assert game.state.current_prompt == ActionPrompt.DECIDE_TRADE
