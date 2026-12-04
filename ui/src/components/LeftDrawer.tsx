@@ -21,8 +21,10 @@ import "./LeftDrawer.scss";
 function PerspectiveToggle({ gameState }: { gameState: GameState }) {
   const { state, dispatch } = useContext(store);
   const humanColor = getHumanColor(gameState);
-  if (!humanColor) {
-    return null; // Bots only: there is no seat to sit in.
+  if (!humanColor || gameState.winning_color) {
+    // Bots only, there is no seat to sit in; or the game is over and every
+    // hand is face up anyway.
+    return null;
   }
   const seated = state.perspective !== null;
   return (

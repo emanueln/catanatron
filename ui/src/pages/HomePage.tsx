@@ -138,7 +138,7 @@ export default function HomePage() {
         <h1 className="logo">Catanatron</h1>
         {!loading ? (
           <div className="setup-card">
-            <p className="setup-note">Open hands. Random discard choice.</p>
+            <p className="setup-note">Official rules, hidden hands. House rules are optional.</p>
 
             <div className="control-group">
               <div className="control-header">

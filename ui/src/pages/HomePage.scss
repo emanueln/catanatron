@@ -103,6 +103,15 @@
   gap: 8px;
 }
 
+@media (max-width: 480px) {
+  .home-page .map-template-buttons .choice-button {
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 0.8rem;
+    letter-spacing: 0.02em;
+  }
+}
+
 .home-page .players-alert {
   margin-bottom: 10px;
 }

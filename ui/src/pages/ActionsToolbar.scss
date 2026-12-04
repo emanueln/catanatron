@@ -4,6 +4,26 @@
   @include variables.parchment-panel;
   position: relative;
 
+  .board-hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -44px;
+    margin: 0 auto;
+    width: fit-content;
+    max-width: calc(100% - 16px);
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: #2a1d12;
+    color: #fbf4e4;
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-align: center;
+    box-shadow: 0 3px 10px rgb(0 0 0 / 35%);
+    pointer-events: none;
+    animation: hint-in 0.25s ease-out;
+  }
+
   .hand-gains {
     left: 0;
     right: 0;
@@ -43,6 +63,13 @@
 }
 
 $btn-height: 56px;
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 .actions-toolbar {
   width: calc(100% - 2 * #{variables.$sm-gutter});
   max-width: 640px;

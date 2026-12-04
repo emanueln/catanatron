@@ -34,7 +34,7 @@ import TradeDialog from "../components/TradeDialog";
 import Dice from "../components/Dice";
 import GainsBubble from "../components/GainsBubble";
 import GameSummaryDialog from "../components/GameSummaryDialog";
-import { store } from "../store";
+import { store, type CatanState } from "../store";
 import ACTIONS from "../actions";
 import type {
   Color,
@@ -58,6 +58,27 @@ import { useDiscardBatchSubmission } from "../hooks/useDiscardBatchSubmission";
 import "./ActionsToolbar.scss";
 import { useSnackbar } from "notistack";
 import { dispatchSnackbar } from "../components/Snackbar";
+
+/** What the board is waiting for you to click, if anything. */
+export function boardHint(state: CatanState, human: Color | null): string | null {
+  const gs = state.gameState;
+  if (!gs || !human || gs.winning_color || gs.current_color !== human) return null;
+  if (gs.current_prompt === "BUILD_INITIAL_SETTLEMENT") {
+    const left = gs.player_state[`${playerKey(gs, human)}_SETTLEMENTS_AVAILABLE`];
+    return `Place your ${left === 5 ? "first" : "second"} settlement on a highlighted spot`;
+  }
+  if (gs.current_prompt === "BUILD_INITIAL_ROAD") return "Place a road next to it";
+  if (state.isMovingRobber) return "Click a tile to move the robber";
+  if (state.isRoadBuilding) {
+    const n = state.freeRoadsAvailable;
+    return `Place ${n} free road${n === 1 ? "" : "s"} on highlighted edges`;
+  }
+  const esc = " · Esc to cancel";
+  if (state.isBuildingRoad) return "Click a highlighted edge for your road" + esc;
+  if (state.isBuildingSettlement) return "Click a highlighted spot for your settlement" + esc;
+  if (state.isBuildingCity) return "Click one of your settlements to make it a city" + esc;
+  return null;
+}
 
 const RESOURCE_ORDER: ResourceCard[] = [
   "WOOD",
@@ -590,6 +611,7 @@ export default function ActionsToolbar({
 
   const botsTurn = gameState.bot_colors.includes(gameState.current_color);
   const humanColor = getHumanColor(gameState);
+  const hint = replayMode ? null : boardHint(state, humanColor);
   return (
     <>
       {gameState.winning_color && (
@@ -611,7 +633,8 @@ export default function ActionsToolbar({
             playerKey={playerKey(gameState, humanColor)}
           />
         )}
-        {humanColor && (
+        {hint && <div className="board-hint" role="status">{hint}</div>}
+        {humanColor && !hint && (
           <GainsBubble
             className="hand-gains"
             gain={state.lastGains?.byColor[humanColor]}

@@ -50,8 +50,12 @@ export default function GameSummaryDialog({
               <th>VP</th>
               <th className="wide">Points from</th>
               <th title="Cards collected from dice rolls">Produced</th>
-              <th title="Times they robbed someone / were robbed">Robbed</th>
-              <th title="Trades with players / with the bank">Trades</th>
+              <th title="Times they robbed someone / were robbed">
+                Robber<small>stole / lost</small>
+              </th>
+              <th title="Trades with players / with the bank">
+                Trades<small>players / bank</small>
+              </th>
             </tr>
           </thead>
           <tbody>

@@ -51,7 +51,7 @@ export const BUILD_COSTS: { key: string; label: string; icon: string; cost: Cost
   { key: "ROAD", label: "Road", icon: "🛤️", cost: { WOOD: 1, BRICK: 1 }, points: "Longest Road: 2 VP" },
   { key: "SETTLEMENT", label: "Settlement", icon: "🏠", cost: { WOOD: 1, BRICK: 1, SHEEP: 1, WHEAT: 1 }, points: "1 VP" },
   { key: "CITY", label: "City", icon: "🏰", cost: { WHEAT: 2, ORE: 3 }, points: "2 VP" },
-  { key: "DEVELOPMENT_CARD", label: "Development card", icon: "📜", cost: { SHEEP: 1, WHEAT: 1, ORE: 1 }, points: "?" },
+  { key: "DEVELOPMENT_CARD", label: "Development card", icon: "📜", cost: { SHEEP: 1, WHEAT: 1, ORE: 1 }, points: "Knight, progress or 1 VP" },
 ];
 
 export function costIcons(cost: Cost): string {

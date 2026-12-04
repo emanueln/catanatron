@@ -41,7 +41,7 @@ export default function Dice({ gameState }: { gameState: GameState }) {
     >
       <Die value={a} />
       <Die value={b} />
-      <span className={a + b === 7 ? "sum robber" : "sum"}>{a + b}</span>
+      <span className={a + b === 7 ? "sum seven" : "sum"}>{a + b}</span>
     </div>
   );
 }
