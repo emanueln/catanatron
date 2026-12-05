@@ -245,3 +245,31 @@ def test_tempo_values_a_hand_that_is_one_card_from_a_settlement():
     give(state, color, wheat=1)
     complete = strong_value_fn(StrongParams(tempo=0.2))(game, color)
     assert complete > without
+
+
+
+def test_denial_counts_where_an_opponent_can_expand():
+    from catanatron.game import Game
+    from catanatron.models.player import Color, RandomPlayer
+    from catanatron.players.strong import (
+        StrongParams,
+        _best_target,
+        _port_bonus,
+        _production,
+        strong_value_fn,
+    )
+
+    game = Game([RandomPlayer(c) for c in (Color.RED, Color.BLUE)], seed=3)
+    while game.state.is_initial_build_phase:
+        game.play_tick()
+    state = game.state
+    me, enemy = state.colors
+
+    target = _best_target(state, enemy, None, 0.6)
+    assert target > 0  # after setup, open spots are within reach
+    bonus = _port_bonus(state, enemy, _production(game, me), "P1", 10.0)
+    assert _best_target(state, enemy, None, 0.6, bonus) >= target
+
+    base = strong_value_fn(StrongParams())(game, me)
+    denied = strong_value_fn(StrongParams(deny=1.0))(game, me)
+    assert denied < base  # the opponent's best spot counts against us

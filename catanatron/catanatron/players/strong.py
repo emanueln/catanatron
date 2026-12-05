@@ -88,6 +88,9 @@ class StrongParams:
     #: (stock: 0; only spots one road away count, and barely).
     target: float = 0.0
     target_discount: float = 0.6
+    #: In the target term, a port spot also adds the port's worth to us, as
+    #: in deny_ports (stock: 0).
+    target_ports: float = 0.0
     #: Settlements before cities: in the tempo term, while we still have
     #: settlements to place, a settlement is worth this and a city 2 - this
     #: (stock: both 1).
@@ -96,6 +99,15 @@ class StrongParams:
     #: title is credited 2 * lr_race * 0.6 ** (roads still needed to take it)
     #: (stock: 0; road length is a rounding error until the title moves).
     lr_race: float = 0.0
+    #: Denial: each opponent's best open spot within TARGET_ROADS roads (as
+    #: in `target`, weighted toward the points leader) counts against us at
+    #: this fraction, so taking or blocking it gains us that much (stock: 0;
+    #: where an opponent is heading never counts).
+    deny: float = 0.0
+    #: In the denial term, a port spot is also worth the trading it gives
+    #: that player: k/2 of their production of a 2:1 port's resource, k*0.15
+    #: of all their production for a 3:1 (stock: 0).
+    deny_ports: float = 0.0
     weights: dict = field(default_factory=lambda: dict(DEFAULT_WEIGHTS))
 
 
@@ -148,11 +160,31 @@ def _number_spread(state, color):
 TARGET_ROADS = 3
 
 
-def _best_target(state, color, scarce, discount):
+@functools.lru_cache(maxsize=64)
+def _port_of_node(catan_map):
+    """Node -> its port's resource (None for 3:1), for nodes on a port."""
+    return {n: r for r, nodes in catan_map.port_nodes.items() for n in nodes}
+
+
+def _port_bonus(state, color, sample, prefix, k):
+    """Port resource (None for 3:1) -> what that port adds to `color`'s spot
+    value: k/2 of their production of a 2:1 port's resource, k*0.15 of all
+    their production for a 3:1. Ports they already have add nothing."""
+    production = {r: sample[f"EFFECTIVE_{prefix}_{r}_PRODUCTION"] for r in RESOURCES}
+    bonus = {r: k * 0.5 * production[r] for r in RESOURCES}
+    bonus[None] = k * 0.15 * sum(production.values())
+    for owned in state.board.get_player_port_resources(color):
+        bonus[owned] = 0.0
+    return bonus
+
+
+def _best_target(state, color, scarce, discount, port_bonus=None):
     """Best open settlement spot reachable by building roads, as production
-    discounted by the roads still needed (0 roads: buildable now)."""
+    discounted by the roads still needed (0 roads: buildable now). With
+    `port_bonus`, a port spot also adds its entry for that port."""
     board = state.board
     board_map = board.map
+    ports = _port_of_node(board_map) if port_bonus else None
     occupied = board.buildings
     starts = {n for comp in board.connected_components[color] for n in comp}
     if not starts:
@@ -171,6 +203,8 @@ def _best_target(state, color, scarce, discount):
                 value = sum(
                     p * (scarce[r] if scarce else 1.0) for r, p in production.items()
                 )
+                if ports is not None and node in ports:
+                    value += port_bonus[ports[node]]
                 best = max(best, value * discount**d)
             for neighbor in STATIC_GRAPH.neighbors(node):
                 if neighbor not in board_map.land_nodes:
@@ -237,13 +271,35 @@ def strong_value_fn(params: StrongParams):
                 state, p0_color, sample, params.port_2to1, params.port_3to1
             )
         if params.target:
+            bonus = (
+                _port_bonus(state, p0_color, sample, "P0", params.target_ports)
+                if params.target_ports
+                else None
+            )
             production += params.target * _best_target(
-                state, p0_color, scarce, params.target_discount
+                state, p0_color, scarce, params.target_discount, bonus
             )
         enemy_production = sum(
             weight * _production_value(sample, f"P{i}", scarce)
             for i, weight in _enemy_weights(game, p0_color, params.enemies).items()
         )
+        if params.deny:
+            colors = state.colors
+            start = colors.index(p0_color)
+            for i, weight in _enemy_weights(game, p0_color, "leader").items():
+                enemy = colors[(start + i) % len(colors)]
+                if not state.player_state[f"{player_key(state, enemy)}_SETTLEMENTS_AVAILABLE"]:
+                    continue
+                bonus = (
+                    _port_bonus(state, enemy, sample, f"P{i}", params.deny_ports)
+                    if params.deny_ports
+                    else None
+                )
+                enemy_production += (
+                    params.deny
+                    * weight
+                    * _best_target(state, enemy, scarce, params.target_discount, bonus)
+                )
 
         key = player_key(state, p0_color)
         longest_road_length = get_longest_road_length(state, p0_color)
@@ -481,6 +537,8 @@ def variants():
         target=0.0,
         settlement_worth=1.0,
         lr_race=0.0,
+        deny=0.0,
+        deny_ports=0.0,
     )
     # Human-strategy terms, each on top of the earlier Catanatron+ at depth 2
     # (so screening is fast); H_BASE is the reference to beat. Measured
@@ -536,6 +594,25 @@ def variants():
     }.items():
         named[name] = _variant(name, depth=2, wary=True, **{"tempo": 0.0, **change})
     named["P_TEMPO"] = _variant("P_TEMPO", depth=3, wary=True, tempo=0.2)
+    # Denial (where opponents are heading, ports included), on today's
+    # Catanatron+ at depth 2; D_BASE is the reference. No effect. Against
+    # 3x CATANATRON (1200 games, seed 80000): D_BASE 59.1%, D_DENY_05 58.0%,
+    # D_DENY_1 58.1%, D_DENY_2 58.3%, D_DENY_PORTS 57.9%. Against 3x
+    # PORT_RUNNER (seed 81000): D_BASE 24.1%, D_DENY_1 23.9%,
+    # D_DENY_PORTS 24.2%.
+    for name, change in {
+        "D_BASE": {},
+        "D_DENY_05": {"deny": 0.5},
+        "D_DENY_1": {"deny": 1.0},
+        "D_DENY_2": {"deny": 2.0},
+        "D_DENY_PORTS": {"deny": 1.0, "deny_ports": 1.0},
+    }.items():
+        named[name] = _variant(name, depth=2, wary=True, **change)
+    # An opponent that plays like the human's sheep-port game: it heads for
+    # the best spot in reach, and ports that suit its production.
+    named["PORT_RUNNER"] = _variant(
+        "PORT_RUNNER", depth=2, wary=True, target=0.5, target_ports=2.0
+    )
     # The previous Catanatron+, for measuring against.
     named["STRONG_NO_TEMPO"] = _variant("STRONG_NO_TEMPO", depth=3, wary=True, tempo=0.0)
     # Wary trading (trade_tempo) on top of the previous Catanatron+
