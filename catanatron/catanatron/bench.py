@@ -38,6 +38,12 @@ def _builders():
         builders.update(variants())
     except ImportError:
         pass
+    try:
+        from catanatron.learn.player import variants as learned_variants
+
+        builders.update(learned_variants())
+    except ImportError:
+        pass
     return builders
 
 
