@@ -239,7 +239,10 @@ export default function HomePage() {
                     <Select
                       size="small"
                       fullWidth
-                      value={player}
+                      // Until the list of players arrives, show nothing
+                      // rather than a value the menu doesn't have yet.
+                      value={available.some((o) => o.key === player) ? player : ""}
+                      displayEmpty
                       onChange={(event) =>
                         handlePlayerChange(
                           index,

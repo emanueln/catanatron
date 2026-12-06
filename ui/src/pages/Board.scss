@@ -146,3 +146,97 @@
   width: 55%;
   height: 55%;
 }
+
+// ===== Pieces arriving
+// New pieces drop in (a settlement turning into a city remounts too).
+.piece {
+  animation: piece-drop 0.4s cubic-bezier(0.3, 1.5, 0.6, 1) both;
+}
+@keyframes piece-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-40%) scale(1.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.road {
+  animation: road-grow 0.35s ease-out both;
+}
+@keyframes road-grow {
+  from {
+    transform: scaleX(0.1);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+// What the others built since your last turn: a ring that flares when it
+// appears and stays until your turn ends. White with a dark edge, so it
+// reads on every terrain.
+.node.fresh::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150%;
+  height: 150%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2.5px solid #fffdf5;
+  box-shadow:
+    0 0 0 1.5px rgb(42 29 18 / 70%),
+    inset 0 0 0 1.5px rgb(42 29 18 / 45%),
+    0 0 10px 2px rgb(255 250 230 / 70%);
+  pointer-events: none;
+  animation: fresh-flare 1.4s ease-out both;
+}
+@keyframes fresh-flare {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.edge.fresh .road {
+  box-shadow:
+    0 0 0 2px #fffdf5,
+    0 0 0 3.5px rgb(42 29 18 / 65%),
+    0 0 10px 2px rgb(255 250 230 / 70%);
+}
+
+// ===== Coast (drawn under the land tiles)
+// Each layer is drawn solid, then faded as a whole, so overlapping hexes
+// don't stack into darker patches.
+.shore-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  &.shallows {
+    opacity: 0.2;
+    .shore {
+      transform: scale(1.42);
+      background: #9fe3ee;
+    }
+  }
+  &.sand .shore {
+    transform: scale(1.13);
+    background: linear-gradient(160deg, #ecd9a6, #d8bf84);
+  }
+}
+.shore {
+  position: absolute;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}

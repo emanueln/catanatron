@@ -115,3 +115,40 @@ export function describeLatest(gameState: GameState): string | null {
   const { who, text } = describeActionRecord(gameState, last);
   return `${who} ${text}`;
 }
+
+export type LogLine = LogEntry & { index: number; type: string };
+
+/**
+ * The game log, oldest first. A trade offer and the replies to it read as
+ * one line ("Orange offered 1 🧱 for 1 🌾 · no takers"), not one line per
+ * seat: the replies are the noisiest part of a game.
+ */
+export function buildLog(gameState: GameState): LogLine[] {
+  const records = gameState.action_records;
+  const lines: LogLine[] = [];
+  const name = (c: Color) => (getHumanColor(gameState) === c ? "you" : colorName(c));
+  for (let i = 0; i < records.length; i++) {
+    const type = records[i][0][1] as string;
+    const entry = describeActionRecord(gameState, records[i]);
+    if (type !== "OFFER_TRADE") {
+      lines.push({ ...entry, index: i, type });
+      continue;
+    }
+    const takers: Color[] = [];
+    let j = i + 1;
+    for (; j < records.length; j++) {
+      const t = records[j][0][1];
+      if (t === "ACCEPT_TRADE") takers.push(records[j][0][0]);
+      else if (t !== "REJECT_TRADE") break;
+    }
+    const closed = j < records.length;
+    const cancelled = closed && records[j][0][1] === "CANCEL_TRADE";
+    let suffix = "";
+    if (takers.length) suffix = ` · ${takers.map(name).join(" and ")} accepted`;
+    else if (closed) suffix = " · no takers";
+    lines.push({ ...entry, text: entry.text + suffix, index: i, type });
+    // A call-off after nobody accepted says nothing new.
+    i = cancelled && !takers.length ? j : j - 1;
+  }
+  return lines;
+}

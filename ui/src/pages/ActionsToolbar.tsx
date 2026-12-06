@@ -1,3 +1,4 @@
+import cn from "classnames";
 import React, {
   useState,
   useRef,
@@ -394,7 +395,9 @@ function PlayButtons() {
         }
         variant="contained"
         color="primary"
-        className="main-action"
+        className={cn("main-action", {
+          attention: isRoll && !isSubmitting && !gameState.is_initial_build_phase,
+        })}
         startIcon={isRoll ? <CasinoIcon /> : <NavigateNextIcon />}
         onClick={
           isDiscard

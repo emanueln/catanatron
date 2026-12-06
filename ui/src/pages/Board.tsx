@@ -1,11 +1,12 @@
 import classnames from "classnames";
 
-import { SQRT3 } from "../utils/coordinates";
+import { SQRT3, tilePixelVector } from "../utils/coordinates";
 import type { GameAction, GameState, TileCoordinate } from "../utils/api.types";
 import Tile from "./Tile";
 import Node from "./Node";
 import Edge, { toEdgeId, type EdgeId } from "./Edge";
 import Robber from "./Robber";
+import { edgeKey, producingNumber, recentBuilds } from "../utils/recent";
 
 import "./Board.scss";
 
@@ -70,6 +71,31 @@ export default function Board({
     return null;
   }
 
+  // The coast: under each land tile, a sand rim and a band of shallow
+  // water; neighbouring hexes merge into one shoreline around the island.
+  const land = gameState.tiles.filter(
+    ({ tile }) => tile.type === "RESOURCE_TILE" || tile.type === "DESERT",
+  );
+  const shore = (["shallows", "sand"] as const).map((layer) => (
+    <div key={layer} className={`shore-layer ${layer}`}>
+      {land.map(({ coordinate }) => {
+        const [x, y] = tilePixelVector(coordinate, size, center[0], center[1]);
+        const w = SQRT3 * size;
+        const h = 2 * size;
+        return (
+          <div
+            key={`${coordinate}`}
+            className="shore"
+            style={{ left: x - w / 2, top: y - h / 2, width: w, height: h }}
+          />
+        );
+      })}
+    </div>
+  ));
+
+  const recent = replayMode ? null : recentBuilds(gameState);
+  const paying = producingNumber(gameState);
+  const robber = `${gameState.robber_coordinate}`;
   const tiles = gameState.tiles.map(({ coordinate, tile }) => (
     <Tile
       key={`${coordinate}`}
@@ -78,6 +104,12 @@ export default function Board({
       tile={tile}
       size={size}
       flashing={!!robberCoordinates?.has(`${coordinate}`)}
+      producing={
+        paying !== null &&
+        tile.type === "RESOURCE_TILE" &&
+        tile.number === paying &&
+        `${coordinate}` !== robber
+      }
       onClick={
         !isMovingRobber || robberCoordinates?.has(`${coordinate}`)
           ? () => handleTileClick(coordinate)
@@ -96,6 +128,7 @@ export default function Board({
         building={building}
         color={color}
         flashing={!replayMode && !!nodeActions && id in nodeActions}
+        fresh={!!recent?.nodes.has(Number(id))}
         onClick={buildOnNodeClick(
           id,
           nodeActions ? nodeActions[id] : undefined
@@ -114,12 +147,14 @@ export default function Board({
         direction={direction}
         color={color}
         flashing={!!edgeActions && toEdgeId(id) in edgeActions}
+        fresh={!!recent?.edges.has(edgeKey(id))}
         onClick={buildOnEdgeClick(id, edgeActions ? edgeActions[toEdgeId(id)]: undefined)}
       />
     )
   );
   return (
     <div className={classnames("board", { show })}>
+      {shore}
       {tiles}
       {edges}
       {nodes}

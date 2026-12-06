@@ -155,6 +155,8 @@ type TileProps = {
   size: number;
   onClick?: React.MouseEventHandler<HTMLDivElement>;
   flashing: boolean;
+  /** Its number just came up: it is paying out. */
+  producing?: boolean;
 };
 
 export default function Tile({
@@ -164,6 +166,7 @@ export default function Tile({
   size,
   onClick,
   flashing,
+  producing = false,
 }: TileProps) {
   const w = SQRT3 * size;
   const h = 2 * size;
@@ -187,6 +190,7 @@ export default function Tile({
     <div
       className={cn("tile", `tile-${tile.type.toLowerCase()}`, {
         "robber-target": flashing,
+        producing,
         clickable: !!onClick && flashing,
       })}
       style={{

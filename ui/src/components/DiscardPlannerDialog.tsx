@@ -8,6 +8,7 @@ import {
   Typography,
 } from "@mui/material";
 import type { ResourceCard } from "../utils/api.types";
+import { RESOURCE_INFO } from "../utils/resources";
 import "./DiscardPlannerDialog.scss";
 
 type DiscardResourceCounts = Partial<Record<ResourceCard, number>>;
@@ -105,7 +106,7 @@ export default function DiscardPlannerDialog({
                   onClick={() => removeDiscardSelection(resource)}
                   disabled={submitting}
                 >
-                  {resource} x{count}
+                  {RESOURCE_INFO[resource].icon} ×{count}
                 </Button>
               ))}
             </div>
@@ -121,16 +122,23 @@ export default function DiscardPlannerDialog({
                 onClick={() => addDiscardSelection(resource)}
                 disabled={submitting || !canSelectResource(resource)}
               >
-                <Typography variant="body2">
-                  <span className={`resource-name ${resource.toLowerCase()}`}>
-                    {resource}
-                  </span>
-                  <br />
+                <span
+                  className="card-face"
+                  style={{ background: RESOURCE_INFO[resource].color }}
+                  aria-hidden
+                >
+                  {RESOURCE_INFO[resource].icon}
+                  {selectedResourceCount(resource) > 0 && (
+                    <span className="tossed">−{selectedResourceCount(resource)}</span>
+                  )}
+                </span>
+                <span className="resource-text">
+                  <span className="resource-name">{RESOURCE_INFO[resource].label}</span>
                   <span className="resource-meta">
-                    {selectedResourceCount(resource)}/
-                    {discardResourceCounts[resource]} selected
+                    keep {discardResourceCounts[resource]! - selectedResourceCount(resource)} of{" "}
+                    {discardResourceCounts[resource]}
                   </span>
-                </Typography>
+                </span>
               </Button>
             ),
           )}

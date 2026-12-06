@@ -99,3 +99,17 @@
     border-color: variables.$wood-frame;
   }
 }
+
+// Its number just came up: the token glows gold for a moment.
+.tile.producing .number-token {
+  animation: token-pays 0.6s ease-in-out 4 alternate both; // even: ends at rest
+}
+@keyframes token-pays {
+  from {
+    box-shadow: 0 0 0 0 rgb(255 205 64 / 90%), 0 2px 3px rgb(0 0 0 / 35%);
+  }
+  to {
+    box-shadow: 0 0 0 0.45em rgb(255 205 64 / 55%), 0 0 1.2em 0.4em rgb(255 220 120 / 60%);
+    transform: scale(1.12);
+  }
+}

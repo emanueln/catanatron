@@ -19,6 +19,8 @@ type EdgeProps = {
   direction: Direction;
   color: Color | null;
   flashing: boolean;
+  /** Built by someone else since your last turn. */
+  fresh?: boolean;
   onClick: React.MouseEventHandler;
 };
 
@@ -30,6 +32,7 @@ export default function Edge({
   direction,
   color,
   flashing,
+  fresh = false,
   onClick,
 }: EdgeProps) {
   const [centerX, centerY] = center;
@@ -39,7 +42,7 @@ export default function Edge({
   return (
     <div
       id={id}
-      className={"edge " + direction}
+      className={cn("edge", direction, { fresh: fresh && !!color })}
       style={{
         left: tileX,
         top: tileY,

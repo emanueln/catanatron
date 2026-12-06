@@ -50,6 +50,8 @@ type NodeProps = {
   building: Building | null;
   color: Color | null;
   flashing: boolean;
+  /** Built by someone else since your last turn. */
+  fresh?: boolean;
   onClick: React.MouseEventHandler<HTMLDivElement>;
 };
 
@@ -61,6 +63,7 @@ export default function Node({
   building,
   color,
   flashing,
+  fresh = false,
   onClick,
 }: NodeProps) {
   const [centerX, centerY] = center;
@@ -73,7 +76,7 @@ export default function Node({
 
   return (
     <div
-      className="node"
+      className={cn("node", { fresh: fresh && !!color })}
       style={{
         width: size * 0.5,
         height: size * 0.5,
@@ -83,7 +86,7 @@ export default function Node({
       }}
       onClick={onClick}
     >
-      {color && <Building building={building} color={color} />}
+      {color && <Building key={building} building={building} color={color} />}
       {flashing && <div className="pulse"></div>}
     </div>
   );

@@ -7,7 +7,7 @@ import Button from "@mui/material/Button";
 
 import Hidden from "./Hidden";
 import PlayerStateBox from "./PlayerStateBox";
-import { describeActionRecord } from "../utils/describeAction";
+import { buildLog } from "../utils/describeAction";
 import { PLAYER_COLOR_HEX } from "../utils/resources";
 import { piecesLeft, vpBreakdown } from "../utils/tableInfo";
 import { store } from "../store";
@@ -81,26 +81,19 @@ function DrawerContent({ gameState }: { gameState: GameState }) {
         <span>Game log</span>
       </div>
       <div className="log">
-        {gameState.action_records
-          .slice()
+        {buildLog(gameState)
           .reverse()
-          .map((actionRecord, i) => {
-            const { color, who, text } = describeActionRecord(
-              gameState,
-              actionRecord,
-            );
-            return (
-              <div key={i} className={cn("action", actionRecord[0][1].toLowerCase())}>
-                <span
-                  className="log-dot"
-                  style={{ background: PLAYER_COLOR_HEX[color] }}
-                />
-                <span>
-                  <strong>{who}</strong> {text}
-                </span>
-              </div>
-            );
-          })}
+          .map(({ color, who, text, index, type }) => (
+            <div key={index} className={cn("action", type.toLowerCase())}>
+              <span
+                className="log-dot"
+                style={{ background: PLAYER_COLOR_HEX[color] }}
+              />
+              <span>
+                <strong>{who}</strong> {text}
+              </span>
+            </div>
+          ))}
       </div>
     </>
   );

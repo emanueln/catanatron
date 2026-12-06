@@ -1,4 +1,9 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import VolumeUpIcon from "@mui/icons-material/VolumeUp";
+import VolumeOffIcon from "@mui/icons-material/VolumeOff";
+
+import { play, setSoundOn, soundOn } from "../utils/sound";
 
 import "./GameHeader.scss";
 
@@ -9,6 +14,12 @@ import "./GameHeader.scss";
  */
 export default function GameHeader({ confirmLeave = false }: { confirmLeave?: boolean }) {
   const navigate = useNavigate();
+  const [sound, setSound] = useState(soundOn);
+  const toggleSound = () => {
+    setSoundOn(!sound);
+    setSound(!sound);
+    if (!sound) play("yourTurn");
+  };
   const leave = (event: React.MouseEvent) => {
     event.preventDefault();
     if (
@@ -27,9 +38,20 @@ export default function GameHeader({ confirmLeave = false }: { confirmLeave?: bo
           Catanatron
         </Link>
       </h1>
-      <Link to="/" onClick={leave} className="new-game-link">
-        ＋ New game
-      </Link>
+      <div className="header-actions">
+        <button
+          type="button"
+          className="sound-toggle"
+          onClick={toggleSound}
+          aria-label={sound ? "Mute sounds" : "Turn sounds on"}
+          title={sound ? "Mute sounds" : "Turn sounds on"}
+        >
+          {sound ? <VolumeUpIcon fontSize="small" /> : <VolumeOffIcon fontSize="small" />}
+        </button>
+        <Link to="/" onClick={leave} className="new-game-link">
+          ＋ New game
+        </Link>
+      </div>
     </header>
   );
 }

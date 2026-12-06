@@ -15,11 +15,34 @@
     }
   }
 
-  .new-game-link {
+  .header-actions {
     position: absolute;
     right: 12px;
     top: 50%;
     transform: translateY(-40%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sound-toggle {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid variables.$parchment-edge;
+    background: variables.$parchment;
+    box-shadow: 0 2px 0 variables.$parchment-edge;
+    color: variables.$ink;
+    cursor: pointer;
+    &:hover {
+      background: #fffaf0;
+    }
+  }
+
+  .new-game-link {
     padding: 5px 12px;
     border-radius: 999px;
     background: variables.$parchment;
@@ -38,7 +61,7 @@
 
   // The right drawer is permanent (and overlaps the page) on large screens.
   @media (min-width: variables.$lg-breakpoint) {
-    .new-game-link {
+    .header-actions {
       right: 292px;
     }
   }
