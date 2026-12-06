@@ -613,6 +613,18 @@ def variants():
     named["PORT_RUNNER"] = _variant(
         "PORT_RUNNER", depth=2, wary=True, target=0.5, target_ports=2.0
     )
+    # Tuned by win rate (catanatron.learn.tune): production in points (0.3
+    # of a point per unit, stock 1e8 is a tie-breaker) and half the tempo.
+    # Screened at depth 2 vs 3x D_BASE: +5.1 points on seeds 100000, +0.2 on
+    # seeds 110000. At depth 3 vs 3x STRONG (2000 games, seed 120000): 25.2%,
+    # no better. Off.
+    named["P_PROD"] = _variant(
+        "P_PROD",
+        depth=3,
+        wary=True,
+        tempo=0.1,
+        weights={**DEFAULT_WEIGHTS, "production": 9e13, "enemy_production": -9e13},
+    )
     # The previous Catanatron+, for measuring against.
     named["STRONG_NO_TEMPO"] = _variant("STRONG_NO_TEMPO", depth=3, wary=True, tempo=0.0)
     # Wary trading (trade_tempo) on top of the previous Catanatron+
