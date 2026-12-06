@@ -158,6 +158,28 @@ def test_an_empty_post_moves_bots_but_never_the_human(client):
     assert again["current_color"] == human
 
 
+def test_racing_bot_advances_answer_with_the_stored_game(client, monkeypatch):
+    """Two "advance" posts that loaded the same state: the one that saves
+    second hits the unique (game, index) key and gets the stored game back
+    instead of a 500."""
+    from sqlalchemy.exc import IntegrityError
+
+    from catanatron.web import api
+
+    game_id = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)[
+        "game_id"
+    ]
+    before = json.loads(client.get(f"/api/games/{game_id}/states/latest").data)
+
+    def lost_the_race(game):
+        raise IntegrityError("INSERT INTO game_actions", {}, Exception("UNIQUE"))
+
+    monkeypatch.setattr(api, "upsert_game_state", lost_the_race)
+    response = client.post(f"/api/games/{game_id}/actions", json={})
+    assert response.status_code == 200
+    assert json.loads(response.data)["state_index"] == before["state_index"]
+
+
 def test_repeated_bot_actions_advance_latest_state(client):
     """Latest state should keep advancing across persisted bot turns."""
     post_response = client.post("/api/games", json={"players": ["R", "R"]})

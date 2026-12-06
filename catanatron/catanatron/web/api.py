@@ -3,8 +3,10 @@ import logging
 import traceback
 
 from flask import Response, Blueprint, jsonify, abort, request
+from sqlalchemy.exc import IntegrityError
 
 from catanatron.web.models import (
+    db,
     delete_game,
     get_game_state,
     list_games,
@@ -204,23 +206,29 @@ def post_action_endpoint(game_id):
         )
 
     body_is_empty = (not request.data) or request.json is None or request.json == {}
-    if game.state.current_player().is_bot:
-        game.play_tick()
-        upsert_game_state(game)
-    elif body_is_empty:
-        # "Advance the bots" arrived on a human's turn: two such requests can
-        # race (a second tab, a doubled effect), and the second must not
-        # move the human's seat for them. Only the human plays their seat.
-        pass
-    else:
-        try:
-            action = action_from_json(request.json)
-            game.execute(action)
-        except (ValueError, KeyError, IndexError, TypeError) as error:
-            abort(400, description=f"Invalid action: {error}")
-        upsert_game_state(game)
-    if pass_on_trades_you_cannot_take(game):
-        upsert_game_state(game)
+    try:
+        if game.state.current_player().is_bot:
+            game.play_tick()
+            upsert_game_state(game)
+        elif body_is_empty:
+            # "Advance the bots" arrived on a human's turn: two such requests
+            # can race (a second tab, a doubled effect), and the second must
+            # not move the human's seat for them. Only the human plays it.
+            pass
+        else:
+            try:
+                action = action_from_json(request.json)
+                game.execute(action)
+            except (ValueError, KeyError, IndexError, TypeError) as error:
+                abort(400, description=f"Invalid action: {error}")
+            upsert_game_state(game)
+        if pass_on_trades_you_cannot_take(game):
+            upsert_game_state(game)
+    except IntegrityError:
+        # A concurrent request saved this move first (both loaded the same
+        # state). Its result stands; answer with the game as stored.
+        db.session.rollback()
+        game = get_game_state(game_id)
 
     return Response(
         response=json.dumps(_view(game, _perspective(game))),
