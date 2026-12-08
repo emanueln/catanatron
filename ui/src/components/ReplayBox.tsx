@@ -2,7 +2,7 @@ import { ArrowBackIos, ArrowForwardIos } from "@mui/icons-material";
 import { Button, Slider } from "@mui/material";
 
 import "./ReplayBox.scss";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import NumericTextInput from "./NumericTextInput";
 
 type ReplayBoxProps = {
@@ -20,6 +20,10 @@ export default function ReplayBox({stateIndex,
   onSeekMove
 }: ReplayBoxProps ) {
   const [inputValue, setInputValue] = useState<string>(String(stateIndex));
+
+  useEffect(() => {
+    setInputValue(String(stateIndex));
+  }, [stateIndex]);
 
   const commitInput = () => {
     if (inputValue.trim() === "") {

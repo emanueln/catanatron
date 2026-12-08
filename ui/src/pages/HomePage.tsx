@@ -71,13 +71,28 @@ export default function HomePage() {
     "CATANATRON_PLUS",
   ]);
   const [available, setAvailable] = useState<PlayerEntry[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   // The server decides which players exist; the UI no longer hardcodes them.
   useEffect(() => {
+    let cancelled = false;
     getPlayers()
-      .then(setAvailable)
-      .catch(() => setAvailable([]));
+      .then((entries) => {
+        if (!cancelled) {
+          setAvailable(entries);
+          setError(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAvailable([]);
+          setError("Could not reach the game server.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const humanKeys = useMemo(
@@ -100,9 +115,19 @@ export default function HomePage() {
     );
   };
 
+  const defaultBotKey = useMemo(() => {
+    if (available.some((entry) => entry.key === "CATANATRON_PLUS")) {
+      return "CATANATRON_PLUS";
+    }
+    if (available.some((entry) => entry.key === "W")) {
+      return "W";
+    }
+    return available.find((entry) => entry.is_bot)?.key ?? "CATANATRON";
+  }, [available]);
+
   const handleAddPlayer = () => {
     setPlayers((current) =>
-      current.length >= 4 ? current : [...current, "WEIGHTED_RANDOM"]
+      current.length >= 4 ? current : [...current, defaultBotKey]
     );
   };
 
@@ -119,17 +144,27 @@ export default function HomePage() {
       return;
     }
 
+    setError(null);
     setLoading(true);
-    const gameId = await createGame({
-      players,
-      mapTemplate,
-      vpsToWin,
-      discardLimit,
-      friendlyRobber,
-      startingCardsFromBoth,
-    });
-    setLoading(false);
-    navigate("/games/" + gameId);
+    try {
+      const gameId = await createGame({
+        players,
+        mapTemplate,
+        vpsToWin,
+        discardLimit,
+        friendlyRobber,
+        startingCardsFromBoth,
+      });
+      navigate("/games/" + gameId);
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.description ||
+          err?.message ||
+          "Failed to create game."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -139,6 +174,11 @@ export default function HomePage() {
         {!loading ? (
           <div className="setup-card">
             <p className="setup-note">Official rules, hidden hands. House rules are optional.</p>
+            {error && (
+              <Alert severity="error" className="players-alert">
+                {error}
+              </Alert>
+            )}
 
             <div className="control-group">
               <div className="control-header">
@@ -227,7 +267,7 @@ export default function HomePage() {
               )}
               <div className="players-list">
                 {players.map((player, index) => (
-                  <div className="player-row" key={`${player}-${index}`}>
+                  <div className="player-row" key={index}>
                     <div className="player-meta">
                       <span className="player-label">Player {index + 1}</span>
                       <span

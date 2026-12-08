@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useContext } from "react";
 import { useParams } from "react-router-dom";
-import PropTypes from "prop-types";
 import { GridLoader } from "react-spinners";
 import { useSnackbar } from "notistack";
 
@@ -24,7 +23,7 @@ import type { GameState } from "../utils/api.types";
 import { cueFor, play } from "../utils/sound";
 import AnalysisBox from "../components/AnalysisBox";
 import TableInfo from "../components/TableInfo";
-import { Divider } from "@mui/material";
+import { Alert, Divider } from "@mui/material";
 import GameHeader from "../components/GameHeader";
 import ScoreStrip from "../components/ScoreStrip";
 
@@ -65,6 +64,8 @@ function GameScreen({ replayMode }: { replayMode: boolean }) {
   const { state, dispatch } = useContext(store);
   const { enqueueSnackbar, closeSnackbar } = useSnackbar();
   const [isBotThinking, setIsBotThinking] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const prevGameIdRef = useRef<string | undefined>(gameId);
 
   // Load game state
   useEffect(() => {
@@ -72,13 +73,36 @@ function GameScreen({ replayMode }: { replayMode: boolean }) {
       return;
     }
 
+    let cancelled = false;
+    setLoadError(null);
+    if (prevGameIdRef.current !== gameId) {
+      prevGameIdRef.current = gameId;
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: null });
+    }
+
     // Every request carries the perspective, so set it before fetching and
     // refetch whenever it changes.
     setPerspective(state.perspective);
     (async () => {
-      const gameState = await getState(gameId, stateIndex as StateIndex);
-      dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
+      try {
+        const gameState = await getState(gameId, stateIndex as StateIndex);
+        if (!cancelled) {
+          dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setLoadError(
+            err?.response?.data?.description ||
+              err?.message ||
+              "Failed to load game state."
+          );
+        }
+      }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [gameId, stateIndex, state.perspective, dispatch]);
 
   // Sounds for what just happened, and the tab title says when it's you.
@@ -107,22 +131,50 @@ function GameScreen({ replayMode }: { replayMode: boolean }) {
       state.gameState.bot_colors.includes(state.gameState.current_color) &&
       !state.gameState.winning_color
     ) {
+      let cancelled = false;
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
       // Make bot click next action, once the one on screen has been seen.
       const pace = paceFor(state.gameState);
       (async () => {
         setIsBotThinking(true);
-        const start = new Date();
-        const gameState = await postAction(gameId);
-        const requestTime = new Date().valueOf() - start.valueOf();
-        setTimeout(() => {
-          // simulate thinking
-          setIsBotThinking(false);
-          dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
-          if (getHumanColor(gameState)) {
-            dispatchSnackbar(enqueueSnackbar, closeSnackbar, gameState);
+        const start = Date.now();
+        try {
+          const gameState = await postAction(gameId);
+          if (cancelled) {
+            return;
           }
-        }, pace - requestTime);
+          const requestTime = Date.now() - start;
+          timeoutId = setTimeout(() => {
+            if (cancelled) {
+              return;
+            }
+            // simulate thinking
+            setIsBotThinking(false);
+            dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
+            if (getHumanColor(gameState)) {
+              dispatchSnackbar(enqueueSnackbar, closeSnackbar, gameState);
+            }
+          }, Math.max(0, pace - requestTime));
+        } catch (err: any) {
+          if (!cancelled) {
+            setIsBotThinking(false);
+            enqueueSnackbar(
+              err?.response?.data?.description ||
+                err?.message ||
+                "Failed to advance bot turn.",
+              { variant: "error" }
+            );
+          }
+        }
       })();
+
+      return () => {
+        cancelled = true;
+        if (timeoutId !== undefined) {
+          clearTimeout(timeoutId);
+        }
+      };
     }
   }, [
     gameId,
@@ -132,6 +184,14 @@ function GameScreen({ replayMode }: { replayMode: boolean }) {
     enqueueSnackbar,
     closeSnackbar,
   ]);
+
+  if (loadError) {
+    return (
+      <main>
+        <Alert severity="error">{loadError}</Alert>
+      </main>
+    );
+  }
 
   if (!state.gameState) {
     return (
@@ -154,19 +214,11 @@ function GameScreen({ replayMode }: { replayMode: boolean }) {
       <LeftDrawer />
       <RightDrawer>
         <TableInfo gameState={state.gameState} />
-        <AnalysisBox stateIndex={"latest"}/>
+        <AnalysisBox stateIndex={(stateIndex as StateIndex) ?? "latest"} />
         <Divider />
       </RightDrawer>
     </main>
   );
 }
-
-GameScreen.propTypes = {
-  /**
-   * Injected by the documentation to work in an iframe.
-   * You won't need it on your project.
-   */
-  window: PropTypes.func,
-};
 
 export default GameScreen;

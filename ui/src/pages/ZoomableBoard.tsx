@@ -1,6 +1,5 @@
 import { useCallback, useContext, useEffect, useState } from "react";
 import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
-import memoize from "fast-memoize";
 import { useMediaQuery, useTheme } from "@mui/material";
 
 import useWindowSize from "../utils/useWindowSize";
@@ -72,7 +71,6 @@ function buildEdgeActions(state: CatanState) {
   if (inInitialBuildPhase) {
     buildInitialRoadActions.forEach((action) => {
       edgeActions[`${action[2][0]},${action[2][1]}`] = action;
-      console.log(Object.keys(edgeActions), action);
     });
   } else if (state.isBuildingRoad || state.isRoadBuilding) {
     state.gameState.current_playable_actions
@@ -95,46 +93,39 @@ export default function ZoomableBoard({ replayMode }: ZoomableBoardProps) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.up("md"));
   const [show, setShow] = useState(false);
-  const gameState = state.gameState
-  if (!gameState)
-    throw new Error("GameState is not ready!");
-  if (!gameId)
-    throw new Error("expecting gameId in URL");
-
-  // TODO: Move these up to GameScreen and let Zoomable be presentational component
-  // https://stackoverflow.com/questions/61255053/react-usecallback-with-parameter
-  const buildOnNodeClick = useCallback(
-    memoize((id, action) => async () => {
-      console.log("Clicked Node ", id, action);
-      if (action) {
-        const gameState = await postAction(gameId, action);
-        dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
-      }
-    }),
-    []
-  );
-  const buildOnEdgeClick = useCallback(
-    memoize((id, action) => async () => {
-      console.log("Clicked Edge ", id, action);
-      if (action) {
-        const gameState = await postAction(gameId, action);
-        dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
-      }
-    }),
-    []
-  );
   const [robChoices, setRobChoices] = useState<GameAction[] | null>(null);
+  const gameState = state.gameState;
+
   const sendAction = useCallback(
-    (action: GameAction) => {
-      postAction(gameId, action).then((gameState) => {
-        dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
-      });
+    async (action: GameAction) => {
+      if (!gameId) {
+        return;
+      }
+      const nextGameState = await postAction(gameId, action);
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
     },
     [gameId, dispatch]
   );
+
+  const buildOnNodeClick = useCallback(
+    (_id: number, action?: GameAction) => async () => {
+      if (action) {
+        await sendAction(action);
+      }
+    },
+    [sendAction]
+  );
+  const buildOnEdgeClick = useCallback(
+    (_id: [number, number], action?: GameAction) => async () => {
+      if (action) {
+        await sendAction(action);
+      }
+    },
+    [sendAction]
+  );
   const handleTileClick = useCallback(
     (coordinate: TileCoordinate) => {
-      if (!state.isMovingRobber) return;
+      if (!state.isMovingRobber || !gameState) return;
       // One MOVE_ROBBER action per player who could be robbed on this tile
       // (or a single one with no victim).
       const matching = gameState.current_playable_actions.filter(
@@ -147,11 +138,25 @@ export default function ZoomableBoard({ replayMode }: ZoomableBoardProps) {
       if (matching.length > 1) {
         setRobChoices(matching);
       } else if (matching.length === 1) {
-        sendAction(matching[0]);
+        void sendAction(matching[0]);
       }
     },
     [state.isMovingRobber, gameState, sendAction]
   );
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setShow(true);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (!gameState) {
+    throw new Error("GameState is not ready!");
+  }
+  if (!gameId) {
+    throw new Error("expecting gameId in URL");
+  }
 
   const nodeActions = replayMode ? {} : buildNodeActions(state);
   const edgeActions = replayMode ? {} : buildEdgeActions(state);
@@ -163,13 +168,7 @@ export default function ZoomableBoard({ replayMode }: ZoomableBoardProps) {
       : []
   );
 
-  useEffect(() => {
-    setTimeout(() => {
-      setShow(true);
-    }, 300);
-  }, []);
-
-  if (!width || !height) return;
+  if (!width || !height) return null;
 
   return (
     <TransformWrapper>
@@ -198,7 +197,7 @@ export default function ZoomableBoard({ replayMode }: ZoomableBoardProps) {
         onCancel={() => setRobChoices(null)}
         onChoose={(action) => {
           setRobChoices(null);
-          sendAction(action);
+          void sendAction(action);
         }}
       />
     </TransformWrapper>

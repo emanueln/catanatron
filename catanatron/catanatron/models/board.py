@@ -122,7 +122,7 @@ class Board:
                 # networks so this node is no longer part of them (roads can't
                 # continue through an enemy building). (Upstream #393.)
                 self._recompute_connected_components(edge_color)
-                if len(edges) == 2:  # rip, edge_color has been plowed
+                if len(edges) >= 2:  # rip, edge_color has been plowed
                     # Update longest road by plowed player. Compare again with all
                     self.road_lengths[edge_color] = max(
                         [
@@ -430,4 +430,4 @@ def longest_acyclic_path(board: Board, node_set: Set[int], color: Color):
 
         paths.extend(paths_from_this_node)
 
-    return max(paths, key=len)
+    return max(paths, key=len) if paths else []

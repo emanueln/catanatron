@@ -134,6 +134,14 @@ export function getTileString(tile: PlacedTile): string {
   }
 }
 
-export function findTileById(gameState: GameState, tileId: number): PlacedTile {
-  return gameState.tiles[tileId];
+export function findTileById(
+  gameState: GameState,
+  tileId: number,
+): PlacedTile {
+  return gameState.tiles.find(
+    (placed) =>
+      "id" in placed.tile &&
+      placed.tile.type !== "PORT" &&
+      placed.tile.id === tileId,
+  ) as PlacedTile;
 }

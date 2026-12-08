@@ -137,7 +137,7 @@ type MCTSSuccessBody = {
 type MCTSErrorBody = {
   success: false;
   error: string;
-  trace: string;
+  trace?: string;
 };
 
 export async function getMctsAnalysis(
