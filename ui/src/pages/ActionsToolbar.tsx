@@ -6,7 +6,6 @@ import React, {
   useContext,
   useCallback,
 } from "react";
-import memoize from "fast-memoize";
 import { Button } from "@mui/material";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
@@ -91,25 +90,12 @@ const RESOURCE_ORDER: ResourceCard[] = [
 
 function PlayButtons() {
   const { gameId } = useParams();
-  if (!gameId) {
-    console.error("Game ID is not found in URL parameters.");
-    return null;
-  }
   const { state, dispatch } = useContext(store);
   const { enqueueSnackbar, closeSnackbar } = useSnackbar();
   const [resourceSelectorOpen, setResourceSelectorOpen] = useState(false);
   const [discardPlannerOpen, setDiscardPlannerOpen] = useState(false);
   const [tradeOpen, setTradeOpen] = useState(false);
   const { isSubmitting, submitDiscardBatch } = useDiscardBatchSubmission();
-
-  const carryOutAction = useCallback(
-    memoize((action?: GameAction) => async () => {
-      const gameState = await postAction(gameId, action);
-      dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
-      dispatchSnackbar(enqueueSnackbar, closeSnackbar, gameState);
-    }),
-    [enqueueSnackbar, closeSnackbar],
-  );
 
   const {
     gameState,
@@ -131,31 +117,41 @@ function PlayButtons() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isBuilding, cancelBuild]);
-  if (gameState === null) {
-    return null;
-  }
-  const key = playerKey(gameState, gameState.current_color);
-  const isRoll =
-    gameState.current_prompt === "PLAY_TURN" &&
-    !gameState.player_state[`${key}_HAS_ROLLED`];
-  const isDiscard = gameState.current_prompt === "DISCARD";
-  const isMoveRobber = gameState.current_prompt === "MOVE_ROBBER";
-  const isPlayingDevCard =
-    isPlayingMonopoly || isPlayingYearOfPlenty || isRoadBuilding;
-  const playableDevCardTypes = new Set(
-    gameState.current_playable_actions
-      .filter((action) => action[1].startsWith("PLAY"))
-      .map((action) => action[1]),
-  );
-  const humanColor = getHumanColor(gameState);
+
+  const key = gameState ? playerKey(gameState, gameState.current_color) : "";
+  const humanColor = gameState ? getHumanColor(gameState) : ("RED" as const);
   const discardActionType =
-    gameState.current_playable_actions.find(
+    gameState?.current_playable_actions.find(
       (action) => action[1] === "DISCARD_RESOURCE",
     )?.[1] ?? "DISCARD_RESOURCE";
+
+  const carryOutAction = useCallback(
+    (action?: GameAction) => async () => {
+      if (!gameId) {
+        return;
+      }
+      try {
+        const nextGameState = await postAction(gameId, action);
+        dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
+        dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextGameState);
+      } catch (err: any) {
+        enqueueSnackbar(
+          err?.response?.data?.description ||
+            err?.message ||
+            "Action failed.",
+          { variant: "error" },
+        );
+      }
+    },
+    [gameId, dispatch, enqueueSnackbar, closeSnackbar],
+  );
   const setIsPlayingMonopoly = useCallback(() => {
     dispatch({ type: ACTIONS.SET_IS_PLAYING_MONOPOLY });
   }, [dispatch]);
   const getDiscardResourceCounts = useCallback(() => {
+    if (!gameState) {
+      return {} as Partial<Record<ResourceCard, number>>;
+    }
     return RESOURCE_ORDER.reduce(
       (counts, resource) => {
         const inHand = gameState.player_state[`${key}_${resource}_IN_HAND`];
@@ -166,37 +162,52 @@ function PlayButtons() {
       },
       {} as Partial<Record<ResourceCard, number>>,
     );
-  }, [gameState.player_state, key]);
+  }, [gameState, key]);
   const getValidYearOfPlentyOptions = useCallback(() => {
+    if (!gameState) {
+      return [];
+    }
     return gameState.current_playable_actions
       .filter((action) => action[1] === "PLAY_YEAR_OF_PLENTY")
       .map((action) => action[2]);
-  }, [gameState.current_playable_actions]);
+  }, [gameState]);
   const handleResourceSelection = useCallback(
     async (selectedResources: ResourceCard | ResourceCard[]) => {
+      if (!gameId) {
+        return;
+      }
       setResourceSelectorOpen(false);
       let nextGameState;
       let action: GameAction;
-      if (isPlayingMonopoly) {
-        action = [
-          humanColor,
-          "PLAY_MONOPOLY",
-          selectedResources as ResourceCard,
-        ];
-        nextGameState = await postAction(gameId, action);
-      } else if (isPlayingYearOfPlenty) {
-        action = [
-          humanColor,
-          "PLAY_YEAR_OF_PLENTY",
-          selectedResources as [ResourceCard] | [ResourceCard, ResourceCard],
-        ];
-        nextGameState = await postAction(gameId, action);
-      } else {
-        console.error("Invalid resource selector mode");
-        return;
+      try {
+        if (isPlayingMonopoly) {
+          action = [
+            humanColor,
+            "PLAY_MONOPOLY",
+            selectedResources as ResourceCard,
+          ];
+          nextGameState = await postAction(gameId, action);
+        } else if (isPlayingYearOfPlenty) {
+          action = [
+            humanColor,
+            "PLAY_YEAR_OF_PLENTY",
+            selectedResources as [ResourceCard] | [ResourceCard, ResourceCard],
+          ];
+          nextGameState = await postAction(gameId, action);
+        } else {
+          console.error("Invalid resource selector mode");
+          return;
+        }
+        dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
+        dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextGameState);
+      } catch (err: any) {
+        enqueueSnackbar(
+          err?.response?.data?.description ||
+            err?.message ||
+            "Failed to play development card.",
+          { variant: "error" },
+        );
       }
-      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
-      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextGameState);
     },
     [
       gameId,
@@ -216,15 +227,34 @@ function PlayButtons() {
   }, []);
   const handleDiscardSelection = useCallback(
     async (resources: ResourceCard[]) => {
+      if (!gameId) {
+        return;
+      }
       setDiscardPlannerOpen(false);
-      const nextGameState = await submitDiscardBatch({
-        discardActionType,
-        gameId,
-        humanColor,
-        resources,
-      });
-      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
-      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextGameState);
+      let lastCommittedState: GameState | null = null;
+      try {
+        const nextGameState = await submitDiscardBatch({
+          discardActionType,
+          gameId,
+          humanColor,
+          resources,
+          onProgress: (partialState) => {
+            lastCommittedState = partialState;
+          },
+        });
+        dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
+        dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextGameState);
+      } catch (err: any) {
+        if (lastCommittedState) {
+          dispatch({ type: ACTIONS.SET_GAME_STATE, data: lastCommittedState });
+        }
+        enqueueSnackbar(
+          err?.response?.data?.description ||
+            err?.message ||
+            "Failed to submit discard.",
+          { variant: "error" },
+        );
+      }
     },
     [
       discardActionType,
@@ -240,18 +270,113 @@ function PlayButtons() {
     dispatch({ type: ACTIONS.SET_IS_PLAYING_YEAR_OF_PLENTY });
   }, [dispatch]);
   const playRoadBuilding = useCallback(async () => {
-    const action: GameAction = [humanColor, "PLAY_ROAD_BUILDING", null];
-    const gameState = await postAction(gameId, action);
-    dispatch({ type: ACTIONS.PLAY_ROAD_BUILDING });
-    dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
-    dispatchSnackbar(enqueueSnackbar, closeSnackbar, gameState);
+    if (!gameId) {
+      return;
+    }
+    try {
+      const action: GameAction = [humanColor, "PLAY_ROAD_BUILDING", null];
+      const nextGameState = await postAction(gameId, action);
+      dispatch({ type: ACTIONS.PLAY_ROAD_BUILDING });
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
+      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextGameState);
+    } catch (err: any) {
+      enqueueSnackbar(
+        err?.response?.data?.description ||
+          err?.message ||
+          "Failed to play Road Building.",
+        { variant: "error" },
+      );
+    }
   }, [gameId, dispatch, enqueueSnackbar, closeSnackbar, humanColor]);
   const playKnightCard = useCallback(async () => {
-    const action: GameAction = [humanColor, "PLAY_KNIGHT_CARD", null];
-    const gameState = await postAction(gameId, action);
-    dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
-    dispatchSnackbar(enqueueSnackbar, closeSnackbar, gameState);
+    if (!gameId) {
+      return;
+    }
+    try {
+      const action: GameAction = [humanColor, "PLAY_KNIGHT_CARD", null];
+      const nextGameState = await postAction(gameId, action);
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
+      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextGameState);
+    } catch (err: any) {
+      enqueueSnackbar(
+        err?.response?.data?.description ||
+          err?.message ||
+          "Failed to play Knight card.",
+        { variant: "error" },
+      );
+    }
   }, [gameId, dispatch, enqueueSnackbar, closeSnackbar, humanColor]);
+  const buyDevCard = useCallback(async () => {
+    if (!gameId) {
+      return;
+    }
+    try {
+      const action: GameAction = [humanColor, "BUY_DEVELOPMENT_CARD", null];
+      const nextGameState = await postAction(gameId, action);
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
+      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextGameState);
+    } catch (err: any) {
+      enqueueSnackbar(
+        err?.response?.data?.description ||
+          err?.message ||
+          "Failed to buy development card.",
+        { variant: "error" },
+      );
+    }
+  }, [gameId, dispatch, enqueueSnackbar, closeSnackbar, humanColor]);
+  const setIsBuildingSettlement = useCallback(() => {
+    dispatch({ type: ACTIONS.SET_IS_BUILDING_SETTLEMENT });
+  }, [dispatch]);
+  const setIsBuildingCity = useCallback(() => {
+    dispatch({ type: ACTIONS.SET_IS_BUILDING_CITY });
+  }, [dispatch]);
+  const toggleBuildingRoad = useCallback(() => {
+    dispatch({ type: ACTIONS.TOGGLE_BUILDING_ROAD });
+  }, [dispatch]);
+  const postTradeAction = useCallback(
+    async (action: GameAction) => {
+      if (!gameId) {
+        return;
+      }
+      try {
+        const nextState = await postAction(gameId, action);
+        dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextState });
+        dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextState);
+      } catch (err: any) {
+        enqueueSnackbar(
+          err?.response?.data?.description ||
+            err?.message ||
+            "Trade failed.",
+          { variant: "error" },
+        );
+      }
+    },
+    [gameId, dispatch, enqueueSnackbar, closeSnackbar],
+  );
+  const setIsMovingRobber = useCallback(() => {
+    dispatch({ type: ACTIONS.SET_IS_MOVING_ROBBER });
+  }, [dispatch]);
+
+  if (!gameId) {
+    console.error("Game ID is not found in URL parameters.");
+    return null;
+  }
+  if (gameState === null) {
+    return null;
+  }
+
+  const isRoll =
+    gameState.current_prompt === "PLAY_TURN" &&
+    !gameState.player_state[`${key}_HAS_ROLLED`];
+  const isDiscard = gameState.current_prompt === "DISCARD";
+  const isMoveRobber = gameState.current_prompt === "MOVE_ROBBER";
+  const isPlayingDevCard =
+    isPlayingMonopoly || isPlayingYearOfPlenty || isRoadBuilding;
+  const playableDevCardTypes = new Set(
+    gameState.current_playable_actions
+      .filter((action) => action[1].startsWith("PLAY"))
+      .map((action) => action[1]),
+  );
   const useItems = [
     {
       label: "Monopoly",
@@ -285,21 +410,6 @@ function PlayButtons() {
           )
           .map((a) => a[1]),
   );
-  const buyDevCard = useCallback(async () => {
-    const action: GameAction = [humanColor, "BUY_DEVELOPMENT_CARD", null];
-    const gameState = await postAction(gameId, action);
-    dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
-    dispatchSnackbar(enqueueSnackbar, closeSnackbar, gameState);
-  }, [gameId, dispatch, enqueueSnackbar, closeSnackbar, humanColor]);
-  const setIsBuildingSettlement = useCallback(() => {
-    dispatch({ type: ACTIONS.SET_IS_BUILDING_SETTLEMENT });
-  }, [dispatch]);
-  const setIsBuildingCity = useCallback(() => {
-    dispatch({ type: ACTIONS.SET_IS_BUILDING_CITY });
-  }, [dispatch]);
-  const toggleBuildingRoad = useCallback(() => {
-    dispatch({ type: ACTIONS.TOGGLE_BUILDING_ROAD });
-  }, [dispatch]);
   const costOf = (k: string) =>
     costIcons(BUILD_COSTS.find((b) => b.key === k)!.cost);
   const buildItems = [
@@ -334,18 +444,6 @@ function PlayButtons() {
     gameState.current_prompt === "PLAY_TURN" &&
     hasRolled &&
     !gameState.is_initial_build_phase;
-  const postTradeAction = useCallback(
-    async (action: GameAction) => {
-      const nextState = await postAction(gameId, action);
-      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextState });
-      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextState);
-    },
-    [gameId, dispatch, enqueueSnackbar, closeSnackbar],
-  );
-
-  const setIsMovingRobber = useCallback(() => {
-    dispatch({ type: ACTIONS.SET_IS_MOVING_ROBBER });
-  }, [dispatch]);
   const rollAction = carryOutAction([humanColor, "ROLL", null]);
   const endTurnAction = carryOutAction([humanColor, "END_TURN", null]);
   return (
@@ -475,6 +573,13 @@ function IncomingOffer({ gameState }: { gameState: GameState }) {
       const nextState = await postAction(gameId, action);
       dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextState });
       dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextState);
+    } catch (err: any) {
+      enqueueSnackbar(
+        err?.response?.data?.description ||
+          err?.message ||
+          "Failed to respond to trade offer.",
+        { variant: "error" },
+      );
     } finally {
       setBusy(false);
     }
@@ -531,6 +636,13 @@ function TradeResponses({ gameState }: { gameState: GameState }) {
       const nextState = await postAction(gameId, action);
       dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextState });
       dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextState);
+    } catch (err: any) {
+      enqueueSnackbar(
+        err?.response?.data?.description ||
+          err?.message ||
+          "Failed to respond to trade offer.",
+        { variant: "error" },
+      );
     } finally {
       setBusy(false);
     }
@@ -594,10 +706,6 @@ export default function ActionsToolbar({
     if (wasOver.current === null && winner && !replayMode) setSummaryOpen(true);
     wasOver.current = !!winner;
   }, [winner, replayMode]);
-  if (gameState === null) {
-    console.error("No gameState found...");
-    return null;
-  }
   const openLeftDrawer = useCallback(() => {
     dispatch({
       type: ACTIONS.SET_LEFT_DRAWER_OPENED,
@@ -611,6 +719,11 @@ export default function ActionsToolbar({
       data: true,
     });
   }, [dispatch]);
+
+  if (gameState === null) {
+    console.error("No gameState found...");
+    return null;
+  }
 
   const botsTurn = gameState.bot_colors.includes(gameState.current_color);
   const humanColor = getHumanColor(gameState);
@@ -732,7 +845,8 @@ function OptionsButton({
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLAnchorElement>(null);
 
-  const handleToggle = () => {
+  const handleToggle = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
     setOpen((prevOpen) => !prevOpen);
   };
   const handleClose =

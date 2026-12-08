@@ -172,6 +172,8 @@ export type GameState = {
   edges: GameEdge[];
   current_playable_actions: GameAction[];
   is_initial_build_phase: boolean;
+  is_road_building?: boolean;
+  free_roads_available?: number;
   longest_roads_by_player: Partial<Record<Color, number>>;
   edgeActions?: GameAction[];
   nodeActions?: GameAction[];

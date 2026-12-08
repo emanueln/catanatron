@@ -69,10 +69,11 @@ class StateNode:
             # playout
             result = tmp.playout()
         else:
-            result = self.game.winning_color()
+            result = tmp.game.winning_color()
 
         # backpropagate
         tmp.backpropagate(result == self.color)
+        return result
 
     def is_leaf(self):
         return len(self.children) == 0
@@ -105,14 +106,11 @@ class StateNode:
         )[0]
 
     def choose_best_action(self):
-        scores = []
-        for action in self.game.playable_actions:
-            score = self.action_children_expected_score(action)
-            scores.append(score)
+        candidates = list(self.children.keys()) if self.children else self.game.playable_actions
+        scores = [self.action_children_expected_score(action) for action in candidates]
 
         idx = max(range(len(scores)), key=lambda i: scores[i])
-        action = self.game.playable_actions[idx]
-        return action
+        return candidates[idx]
 
     def action_children_expected_score(self, action):
         score = 0

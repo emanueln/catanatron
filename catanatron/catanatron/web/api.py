@@ -4,6 +4,7 @@ import traceback
 
 from flask import Response, Blueprint, jsonify, abort, request
 from sqlalchemy.exc import IntegrityError
+from werkzeug.exceptions import HTTPException
 
 from catanatron.web.models import (
     db,
@@ -63,11 +64,19 @@ def post_game_endpoint():
         )
 
     discard_limit = request.json.get("discard_limit", 7)
-    if not isinstance(discard_limit, int) or not 5 <= discard_limit <= 20:
+    if (
+        isinstance(discard_limit, bool)
+        or not isinstance(discard_limit, int)
+        or not 5 <= discard_limit <= 20
+    ):
         abort(400, description="'discard_limit' must be an integer between 5 and 20")
 
     vps_to_win = request.json.get("vps_to_win", 10)
-    if not isinstance(vps_to_win, int) or not 3 <= vps_to_win <= 20:
+    if (
+        isinstance(vps_to_win, bool)
+        or not isinstance(vps_to_win, int)
+        or not 3 <= vps_to_win <= 20
+    ):
         abort(400, description="'vps_to_win' must be an integer between 3 and 20")
 
     friendly_robber = request.json.get("friendly_robber", False)
@@ -128,12 +137,25 @@ def list_games_endpoint():
         # Specs are stored in seat order, like the document's colors.
         seats = _seats(specs, doc["colors"])
         ps = doc["player_state"]
-        vps = {
+        actual_vps = {
             color: ps.get(f"P{i}_ACTUAL_VICTORY_POINTS", ps.get(f"P{i}_VICTORY_POINTS", 0))
             for i, color in enumerate(doc["colors"])
         }
         vps_to_win = doc["game"]["vps_to_win"]
-        winner = next((c for c, v in vps.items() if v >= vps_to_win), None)
+        winner = next((c for c, v in actual_vps.items() if v >= vps_to_win), None)
+        has_human = any(not s["is_bot"] for s in seats)
+        if winner is None and has_human:
+            # Don't leak bots' hidden VP development cards on active games.
+            vps = {
+                seat["color"]: (
+                    actual_vps[seat["color"]]
+                    if not seat["is_bot"]
+                    else ps.get(f"P{i}_VICTORY_POINTS", 0)
+                )
+                for i, seat in enumerate(seats)
+            }
+        else:
+            vps = actual_vps
         games.append(
             {
                 "game_id": stored.uuid,
@@ -205,7 +227,8 @@ def post_action_endpoint(game_id):
             mimetype="application/json",
         )
 
-    body_is_empty = (not request.data) or request.json is None or request.json == {}
+    payload = request.get_json(silent=True)
+    body_is_empty = (not request.data) or payload is None or payload == {}
     try:
         if game.state.current_player().is_bot:
             game.play_tick()
@@ -217,7 +240,7 @@ def post_action_endpoint(game_id):
             pass
         else:
             try:
-                action = action_from_json(request.json)
+                action = action_from_json(payload)
                 game.execute(action)
             except (ValueError, KeyError, IndexError, TypeError) as error:
                 abort(400, description=f"Invalid action: {error}")
@@ -287,13 +310,13 @@ def mcts_analysis_endpoint(game_id, state_index):
             mimetype="application/json",
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logging.error(f"Error in MCTS analysis endpoint: {str(e)}")
         logging.error(traceback.format_exc())
         return Response(
-            response=json.dumps(
-                {"success": False, "error": str(e), "trace": traceback.format_exc()}
-            ),
+            response=json.dumps({"success": False, "error": str(e)}),
             status=500,
             mimetype="application/json",
         )

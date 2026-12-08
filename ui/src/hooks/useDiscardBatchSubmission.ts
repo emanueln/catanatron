@@ -12,6 +12,7 @@ type SubmitDiscardBatchParams = {
   gameId: string;
   humanColor: GameAction[0];
   resources: ResourceCard[];
+  onProgress?: (gameState: GameState) => void;
 };
 
 export function useDiscardBatchSubmission() {
@@ -23,13 +24,15 @@ export function useDiscardBatchSubmission() {
       gameId,
       humanColor,
       resources,
+      onProgress,
     }: SubmitDiscardBatchParams): Promise<GameState> => {
       setIsSubmitting(true);
+      let nextGameState: GameState | null = null;
       try {
-        let nextGameState: GameState | null = null;
         for (const resource of resources) {
           const action: GameAction = [humanColor, discardActionType, resource];
           nextGameState = await postAction(gameId, action);
+          onProgress?.(nextGameState);
         }
 
         if (nextGameState === null) {

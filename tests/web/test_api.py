@@ -654,3 +654,26 @@ def test_a_trade_the_human_can_take_waits_for_them():
     game, _ = _offer_to_a_human(human_has_sheep=True)
     assert not pass_on_trades_you_cannot_take(game)
     assert game.state.current_prompt == ActionPrompt.DECIDE_TRADE
+
+
+def test_mcts_analysis_missing_game_returns_404_not_500(client):
+    response = client.get("/api/games/nonexistent/states/latest/mcts-analysis")
+    assert response.status_code == 404
+
+
+def test_perspective_hides_opponent_playable_actions(client):
+    game_id = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)[
+        "game_id"
+    ]
+    spectator = json.loads(client.get(f"/api/games/{game_id}/states/latest").data)
+    current = spectator["current_color"]
+    other = next(c for c in spectator["colors"] if c != current)
+
+    own_view = json.loads(
+        client.get(f"/api/games/{game_id}/states/latest?as={current}").data
+    )
+    other_view = json.loads(
+        client.get(f"/api/games/{game_id}/states/latest?as={other}").data
+    )
+    assert len(own_view["current_playable_actions"]) > 0
+    assert other_view["current_playable_actions"] == []

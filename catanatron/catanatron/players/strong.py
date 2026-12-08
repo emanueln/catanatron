@@ -433,7 +433,7 @@ def leader_robber_actions(game, actions):
 
         def impact(action):
             after = game.copy()
-            after.execute(action, validate_action=False)
+            after.state.board.robber_coordinate = action.value[0]
             s = _production(after, me)
             return (
                 value_production(s, f"P{i}", False)

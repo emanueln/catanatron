@@ -44,8 +44,7 @@ from sqlalchemy import (
     String,
     create_engine,
 )
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, declarative_base
 from flask_sqlalchemy import SQLAlchemy
 from flask import abort
 
@@ -129,6 +128,7 @@ def database_session():
     finally:
         session.expunge_all()
         session.close()
+        engine.dispose()
 
 
 def upsert_game_state(game: Game, session_param=None):
@@ -186,7 +186,6 @@ def list_games(limit=30):
         .limit(limit)
         .all()
     )
-    session.commit()
     return rows
 
 
@@ -243,7 +242,6 @@ def get_game_state(game_id, state_index=None) -> Game | None:
         .order_by(StoredAction.index)
         .all()
     )
-    session.commit()
     if len(log) != target - stored.base_index:
         # Replaying a hole would silently produce a state the game never had.
         abort(500, description=f"game {game_id} is missing actions before {target}")

@@ -191,12 +191,13 @@ def list_prunned_actions(game: Game):
 
 def prune_robber_actions(current_color, game, actions):
     """Eliminate all but the most impactful tile"""
-    enemy_color = next(filter(lambda c: c != current_color, game.state.colors))
+    enemy_colors = [c for c in game.state.colors if c != current_color]
     enemy_owned_tiles = set()
-    for node_id in get_player_buildings(game.state, enemy_color, SETTLEMENT):
-        enemy_owned_tiles.update(game.state.board.map.adjacent_tiles[node_id])
-    for node_id in get_player_buildings(game.state, enemy_color, CITY):
-        enemy_owned_tiles.update(game.state.board.map.adjacent_tiles[node_id])
+    for enemy_color in enemy_colors:
+        for node_id in get_player_buildings(game.state, enemy_color, SETTLEMENT):
+            enemy_owned_tiles.update(game.state.board.map.adjacent_tiles[node_id])
+        for node_id in get_player_buildings(game.state, enemy_color, CITY):
+            enemy_owned_tiles.update(game.state.board.map.adjacent_tiles[node_id])
 
     robber_moves = set(
         filter(
@@ -213,14 +214,17 @@ def prune_robber_actions(current_color, game, actions):
 
     def impact(action):
         game_copy = game.copy()
-        game_copy.execute(action)
+        game_copy.state.board.robber_coordinate = action.value[0]
 
-        our_production_sample = production_features(game_copy, current_color)
-        enemy_production_sample = production_features(game_copy, current_color)
-        production = value_production(our_production_sample, "P0")
-        enemy_production = value_production(enemy_production_sample, "P1")
+        production_sample = production_features(game_copy, current_color)
+        production = value_production(production_sample, "P0")
+        enemy_production = sum(
+            value_production(production_sample, f"P{i}")
+            for i in range(1, len(game.state.colors))
+        )
 
-        return enemy_production - production
+        # Higher score means our remaining production is high and enemies' is low.
+        return production - enemy_production
 
     most_impactful_robber_action = max(
         robber_moves, key=impact

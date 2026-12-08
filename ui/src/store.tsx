@@ -83,11 +83,8 @@ const StateProvider = ({ children }: { children: React.ReactNode }) => {
             isBuildingRoad: false,
             isBuildingSettlement: false,
             isBuildingCity: false,
-            isRoadBuilding:
-              state.isRoadBuilding && state.freeRoadsAvailable > 0,
-            freeRoadsAvailable: state.isRoadBuilding
-              ? state.freeRoadsAvailable - 1
-              : 0,
+            isRoadBuilding: Boolean(action.data?.is_road_building),
+            freeRoadsAvailable: action.data?.free_roads_available ?? 0,
             isPlayingMonopoly: false,
             isPlayingYearOfPlenty: false,
             isMovingRobber: false,

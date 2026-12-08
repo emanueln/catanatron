@@ -23,7 +23,7 @@ def client(app):
 def test_create_game_get_game_and_run_action(client):
     response = client.post(
         "/api/games",
-        data=json.dumps({"players": ["R", "HUMAN"]}),
+        data=json.dumps({"players": ["R", "R"]}),
         content_type="application/json",
     )
     response_json = response.get_json()
@@ -59,5 +59,5 @@ def test_create_game_get_game_and_run_action(client):
 
 
 def test_game_not_exists(client):
-    response = client.get("/api/games/123")
+    response = client.get("/api/games/123/states/latest")
     assert response.status_code == 404

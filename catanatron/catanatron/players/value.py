@@ -60,10 +60,9 @@ CONTENDER_WEIGHTS = {
 def base_fn(params=DEFAULT_WEIGHTS):
     def fn(game, p0_color):
         production_features = build_production_features(True)
-        our_production_sample = production_features(game, p0_color)
-        enemy_production_sample = production_features(game, p0_color)
-        production = value_production(our_production_sample, "P0")
-        enemy_production = value_production(enemy_production_sample, "P1", False)
+        production_sample = production_features(game, p0_color)
+        production = value_production(production_sample, "P0")
+        enemy_production = value_production(production_sample, "P1", False)
 
         key = player_key(game.state, p0_color)
         longest_road_length = get_longest_road_length(game.state, p0_color)
@@ -89,7 +88,9 @@ def base_fn(params=DEFAULT_WEIGHTS):
         hand_synergy = (2 - distance_to_city - distance_to_settlement) / 2
 
         num_in_hand = player_num_resource_cards(game.state, p0_color)
-        discard_penalty = params["discard_penalty"] if num_in_hand > 7 else 0
+        discard_penalty = (
+            params["discard_penalty"] if num_in_hand > game.state.discard_limit else 0
+        )
 
         # blockability
         buildings = game.state.buildings_by_color[p0_color]

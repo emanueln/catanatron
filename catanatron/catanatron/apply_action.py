@@ -378,6 +378,7 @@ def apply_move_robber(state: State, action: Action, action_record=None):
     state.board.robber_coordinate = coordinate
 
     # state.current_player_index stays the same
+    state.is_moving_knight = False
     state.current_prompt = ActionPrompt.PLAY_TURN
 
     return ActionRecord(action=action, result=robbed_resource)

@@ -15,27 +15,22 @@ class GameAnalyzer:
             }
             return result
 
-        # Create root node and run simulations
+        # Create root node and run simulations, tracking actual winners per color
         root = StateNode(game.state.current_color(), game.copy(), None, prunning=True)
+        wins_by_color = {color: 0 for color in game.state.colors}
+        decisive_games = 0
         for _ in range(self.num_simulations):
-            root.run_simulation()
+            winner = root.run_simulation()
+            if winner is not None:
+                wins_by_color[winner] += 1
+                decisive_games += 1
 
-        # Calculate probabilities using MCTS statistics
+        # Calculate probabilities using actual simulation winners
         probabilities = {}
         for color in game.state.colors:
-            if color == root.color:
-                win_ratio = root.wins / root.visits if root.visits > 0 else 0
-            else:
-                # Assume remaining wins distributed evenly among other players
-                # StateNode does not track wins for other colors
-                remaining_wins = root.visits - root.wins
-                num_other_players = len(game.state.colors) - 1
-                win_ratio = (
-                    (remaining_wins / num_other_players) / root.visits
-                    if root.visits > 0
-                    else 0
-                )
-
+            win_ratio = (
+                wins_by_color[color] / decisive_games if decisive_games > 0 else 0.0
+            )
             probabilities[color.value] = round(win_ratio * 100, 1)
 
         return probabilities

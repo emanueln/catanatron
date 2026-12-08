@@ -27,22 +27,43 @@ function ReplayScreen() {
   useEffect(() => {
     if (!gameId) return;
 
+    let cancelled = false;
     (async () => {
-      const latestState = await getState(gameId, "latest");
-      dispatch({ type: ACTIONS.SET_GAME_STATE, data: latestState });
-      setLatestStateIndex(latestState.state_index);
+      try {
+        const latestState = await getState(gameId, "latest");
+        if (!cancelled) {
+          setLatestStateIndex(latestState.state_index);
+        }
+      } catch (err) {
+        console.error("Failed to load latest replay state:", err);
+      }
     })();
-  }, [gameId, dispatch]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [gameId]);
 
   useEffect(() => {
     if (!gameId) {
       return;
     }
 
+    let cancelled = false;
     (async () => {
-      const gameState = await getState(gameId, stateIndex);
-      dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
+      try {
+        const gameState = await getState(gameId, stateIndex);
+        if (!cancelled) {
+          dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
+        }
+      } catch (err) {
+        console.error("Failed to load replay state:", err);
+      }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [gameId, stateIndex, dispatch]);
 
   if (!state.gameState) {

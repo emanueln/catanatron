@@ -481,14 +481,22 @@ def web_view(game, perspective=None) -> dict:
     """
     state = game.state
     winner = game.winning_color()
+    perspective_color = (
+        getattr(perspective, "value", perspective) if perspective is not None else None
+    )
+    show_playable_actions = (
+        perspective_color is None or perspective_color == state.current_color().value
+    )
     view = client_view(state_to_json(game), perspective)
     view.update(geometry(game))
     view.update(
         {
             "current_color": state.current_color().value,
-            "current_playable_actions": [
-                action_to_json(a) for a in game.playable_actions
-            ],
+            "current_playable_actions": (
+                [action_to_json(a) for a in game.playable_actions]
+                if show_playable_actions
+                else []
+            ),
             "current_discard_count": state.discard_counts[state.current_player_index],
             "bot_colors": [p.color.value for p in state.players if p.is_bot],
             "winning_color": winner.value if winner else None,
