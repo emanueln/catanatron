@@ -1,7 +1,6 @@
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import { SnackbarProvider } from "notistack";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
-import { blue, green } from "@mui/material/colors";
 import Fade from "@mui/material/Fade";
 
 import GameScreen from "./pages/GameScreen";
@@ -13,11 +12,29 @@ import ReplayScreen from "./pages/ReplayScreen";
 
 const theme = createTheme({
   palette: {
-    primary: {
-      main: blue[900],
+    primary: { main: "#a5462a", contrastText: "#fff8ec" },
+    secondary: { main: "#3d6b35", contrastText: "#fff8ec" },
+    text: { primary: "#3a2a1a", secondary: "#6b5640" },
+    background: { paper: "#f5ecd7", default: "#f5ecd7" },
+  },
+  typography: {
+    fontFamily: '"Nunito", "Roboto", sans-serif',
+    button: { fontWeight: 800, letterSpacing: "0.04em" },
+  },
+  shape: { borderRadius: 10 },
+  components: {
+    MuiButton: {
+      styleOverrides: {
+        contained: {
+          boxShadow: "0 3px 0 rgb(0 0 0 / 25%)",
+          "&:active": { boxShadow: "0 1px 0 rgb(0 0 0 / 25%)", transform: "translateY(2px)" },
+        },
+      },
     },
-    secondary: {
-      main: green[900],
+    MuiDialog: {
+      styleOverrides: {
+        paper: { border: "1px solid #cdb98b", borderRadius: 16 },
+      },
     },
   },
 });

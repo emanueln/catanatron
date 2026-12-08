@@ -118,36 +118,22 @@ class Board:
             for edge_color, edges in edges_by_color.items():
                 if edge_color == color or edge_color is None:
                     continue  # ignore
+                # The new settlement ends or cuts edge_color's road here. Rebuild its
+                # networks so this node is no longer part of them (roads can't
+                # continue through an enemy building). (Upstream #393.)
+                self._recompute_connected_components(edge_color)
                 if len(edges) == 2:  # rip, edge_color has been plowed
-                    # consider cut was at b=node_id for edges (a, b) and (b, c)
-                    a = [n for n in edges[0] if n != node_id].pop()
-                    c = [n for n in edges[1] if n != node_id].pop()
-
-                    # do dfs from a adding all encountered nodes
-                    a_nodeset = self.dfs_walk(a, edge_color)
-                    c_nodeset = self.dfs_walk(c, edge_color)
-
-                    # split this components on here.
-                    b_index = self._get_connected_component_index(node_id, edge_color)
-                    del self.connected_components[edge_color][b_index]
-                    self.connected_components[edge_color].append(a_nodeset)
-                    self.connected_components[edge_color].append(c_nodeset)
-
                     # Update longest road by plowed player. Compare again with all
                     self.road_lengths[edge_color] = max(
-                        *[
+                        [
                             len(longest_acyclic_path(self, component, edge_color))
                             for component in self.connected_components[edge_color]
-                        ]
+                        ],
+                        default=0,
                     )
-                    self.road_color, self.road_length = max(
-                        self.road_lengths.items(), key=lambda e: e[1]
-                    )
-                elif len(edges) == 1:
-                    # Endpoint blocked: remove node_id from opponent's component
-                    b_index = self._get_connected_component_index(node_id, edge_color)
-                    if b_index is not None:
-                        self.connected_components[edge_color][b_index].discard(node_id)
+                    self.road_color, self.road_length = self._holder_after_cut()
+                # A settlement on the end of a road leaves its length alone: the
+                # road into it still counts (see longest_acyclic_path).
 
         self.board_buildable_ids.discard(node_id)
         for n in STATIC_GRAPH.neighbors(node_id):
@@ -156,6 +142,31 @@ class Board:
         self.buildable_edges_cache = {}  # Reset buildable_edges
         self.player_port_resources_cache = {}  # Reset port resources
         return previous_road_color, self.road_color, self.road_lengths
+
+    def _holder_after_cut(self):
+        """Longest Route holder after a settlement cuts a route.
+
+        Per the rulebook (Longest Route): the holder keeps the tile while their
+        route is still at least 5 and no one has a longer one. Otherwise the tile
+        goes to a single player with the strictly longest route of at least 5, or
+        back to the supply. While it sits in the supply because of a tie, the
+        tied length is kept so that only a longer route can claim it.
+
+        Returns:
+            (Color|None, int): new holder and the length a builder must exceed.
+        """
+        best = max(self.road_lengths.values(), default=0)
+        if best < 5:
+            return None, 0
+
+        leaders = [
+            color for color, length in self.road_lengths.items() if length == best
+        ]
+        if self.road_color in leaders:
+            return self.road_color, best
+        if len(leaders) == 1:
+            return leaders[0], best
+        return None, best
 
     def dfs_walk(self, node_id, color):
         """Generates set of nodes that are "connected" to given node.
@@ -183,6 +194,30 @@ class Board:
             agenda.extend(expandable)
 
         return visited
+
+    def _recompute_connected_components(self, color):
+        """Rebuilds color's road networks from its buildings and roads.
+
+        Each component holds the nodes reachable over color's roads without passing
+        through an enemy building. Enemy buildings themselves are left out.
+        """
+        starts = {n for n, (c, _) in self.buildings.items() if c == color}
+        starts.update(
+            a for (a, _), road_color in self.roads.items() if road_color == color
+        )
+        components = []
+        covered = set()
+        for node_id in sorted(starts):
+            if node_id in covered or self.is_enemy_node(node_id, color):
+                continue
+            component = {
+                n
+                for n in self.dfs_walk(node_id, color)
+                if not self.is_enemy_node(n, color)
+            }
+            covered.update(component)
+            components.append(component)
+        self.connected_components[color] = components
 
     def _get_connected_component_index(self, node_id, color):
         for i, component in enumerate(self.connected_components[color]):
@@ -353,8 +388,17 @@ class Board:
 
 
 def longest_acyclic_path(board: Board, node_set: Set[int], color: Color):
+    # A route may also start at an enemy building it runs into (and end at
+    # another): those nodes are not in the component, so add them as starts.
+    starts = set(node_set)
+    for node in node_set:
+        for neighbor_node in STATIC_GRAPH.neighbors(node):
+            if board.is_enemy_node(neighbor_node, color) and board.is_friendly_road(
+                tuple(sorted((node, neighbor_node))), color
+            ):
+                starts.add(neighbor_node)
     paths = []
-    for start_node in node_set:
+    for start_node in starts:
         # do DFS when reach leaf node, stop and add to paths
         paths_from_this_node = []
         agenda: List[Tuple[int, Any]] = [(start_node, [])]
@@ -369,13 +413,17 @@ def longest_acyclic_path(board: Board, node_set: Set[int], color: Color):
                 if not board.is_friendly_road(edge, color):
                     continue
 
-                # Can't expand past an enemy node.
-                if board.is_enemy_node(neighbor_node, color):
+                if edge in path_thus_far:
                     continue
 
-                if edge not in path_thus_far:
-                    agenda.append((neighbor_node, path_thus_far + [edge]))
+                # A road into an enemy building counts, but can't continue past it.
+                if board.is_enemy_node(neighbor_node, color):
+                    paths_from_this_node.append(path_thus_far + [edge])
                     able_to_navigate = True
+                    continue
+
+                agenda.append((neighbor_node, path_thus_far + [edge]))
+                able_to_navigate = True
 
             if not able_to_navigate:  # then it is leaf node
                 paths_from_this_node.append(path_thus_far)

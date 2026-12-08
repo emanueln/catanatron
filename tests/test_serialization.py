@@ -56,6 +56,7 @@ STATE_FIELDS = [
     "acceptees",
     "discard_limit",
     "friendly_robber",
+    "starting_cards_from_both",
 ]
 BOARD_FIELDS = ["buildings", "roads", "robber_coordinate", "road_color", "road_length"]
 

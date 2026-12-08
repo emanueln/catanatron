@@ -22,6 +22,7 @@ from catanatron.models.decks import (
     freqdeck_add,
     freqdeck_can_draw,
     freqdeck_contains,
+    freqdeck_count,
     freqdeck_draw,
     freqdeck_from_listdeck,
     freqdeck_replenish,
@@ -139,17 +140,25 @@ def apply_build_settlement(state: State, action: Action):
         build_settlement(state, action.color, node_id, True)
         buildings = state.buildings_by_color[action.color][SETTLEMENT]
 
-        # yield resources if second settlement
-        is_second_house = len(buildings) == 2
-        if is_second_house:
+        # The second settlement pays one card per bordering resource tile
+        # (and, as a house rule, the first one too). The record keeps what
+        # was collected so the log can say so.
+        collected = None
+        if len(buildings) == 2 or state.starting_cards_from_both:
             key = player_key(state, action.color)
+            collected = []
             for tile in state.board.map.adjacent_tiles[node_id]:
-                if tile.resource != None:
+                if tile.resource is not None and freqdeck_can_draw(
+                    state.resource_freqdeck, 1, tile.resource
+                ):
                     freqdeck_draw(state.resource_freqdeck, 1, tile.resource)  # type: ignore
                     state.player_state[f"{key}_{tile.resource}_IN_HAND"] += 1
+                    collected.append(tile.resource)
+            collected = tuple(collected)
 
         # state.current_player_index stays the same
         state.current_prompt = ActionPrompt.BUILD_INITIAL_ROAD
+        return ActionRecord(action=action, result=collected)
     else:
         (
             previous_road_color,
@@ -170,8 +179,12 @@ def apply_build_settlement(state: State, action: Action):
 def apply_build_road(state: State, action: Action):
     edge = action.value
     if state.is_initial_build_phase:
-        state.board.build_road(action.color, edge)
+        previous_road_color, road_color, road_lengths = state.board.build_road(
+            action.color, edge
+        )
         build_road(state, action.color, edge, True)
+        # Record the starting roads' length too (no one can reach 5 yet).
+        maintain_longest_road(state, previous_road_color, road_color, road_lengths)
 
         # state.current_player_index depend on what index are we
         # state.current_prompt too
@@ -468,11 +481,11 @@ def apply_accept_trade(state: State, action: Action):
     state.acceptees = tuple(new_acceptess)
 
     try:
-        # keep going around table w/o asking yourself or players that have answered
+        # keep going around table w/o asking the offering player or players that have answered
         state.current_player_index = next(
             i
             for i, c in enumerate(state.colors)
-            if c != action.color and i > state.current_player_index
+            if i != state.current_trade[10] and i > state.current_player_index
         )
         # .is_resolving_trade, .current_trade, .current_prompt, .acceptees stay the same
     except StopIteration:
@@ -486,11 +499,11 @@ def apply_accept_trade(state: State, action: Action):
 
 def apply_reject_trade(state: State, action: Action):
     try:
-        # keep going around table w/o asking yourself or players that have answered
+        # keep going around table w/o asking the offering player or players that have answered
         state.current_player_index = next(
             i
             for i, c in enumerate(state.colors)
-            if c != action.color and i > state.current_player_index
+            if i != state.current_trade[10] and i > state.current_player_index
         )
         # .is_resolving_trade, .current_trade, .current_prompt, .acceptees stay the same
     except StopIteration:
@@ -593,6 +606,11 @@ def yield_resources(board: Board, resource_freqdeck, number):
         for resource, count in player_payout.items():
             if resource not in depleted:
                 freqdeck_replenish(payout[player], count, resource)
+            elif count == resource_totals[resource]:
+                # Only one player is owed this resource, so they take
+                # whatever the bank has left (rulebook: Collect Resources).
+                remaining = freqdeck_count(resource_freqdeck, resource)
+                freqdeck_replenish(payout[player], remaining, resource)
 
     return payout, depleted
 

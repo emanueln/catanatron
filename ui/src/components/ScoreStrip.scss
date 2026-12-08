@@ -1,0 +1,57 @@
+@use "../variables.scss";
+
+.score-strip {
+  display: none;
+  flex-shrink: 0;
+  margin: 2px auto 4px;
+  width: calc(100% - 2 * #{variables.$sm-gutter});
+  max-width: 640px;
+  padding: 4px;
+  gap: 4px;
+  border: 1px solid variables.$parchment-edge;
+  border-radius: 12px;
+  background: variables.$parchment;
+  box-shadow: 0 2px 0 variables.$parchment-edge;
+  font: inherit;
+  color: variables.$ink;
+  cursor: pointer;
+
+  @media (max-width: calc(#{variables.$md-breakpoint} - 1px)) {
+    display: flex;
+  }
+
+  .score {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 3px 4px;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    &.current {
+      background: #2a1d12;
+      color: #fbf4e4;
+    }
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+    border-radius: 3px;
+    border: 1px solid #2a1d12;
+  }
+  .who {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .vp {
+    font-family: variables.$display-font;
+    font-size: 1rem;
+  }
+  .cards {
+    opacity: 0.75;
+  }
+}

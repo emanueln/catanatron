@@ -132,22 +132,52 @@ def test_get_game_not_found(client):
     assert response.status_code == 404
 
 
-def test_post_action_bot_turn(client):
-    """Test posting an action when it's a bot's turn."""
-    # Create a game with at least one bot (RANDOM is a bot)
-    post_response = client.post("/api/games", json={"players": ["R", "HUMAN"]})
-    assert post_response.status_code == 200
-    game_id = json.loads(post_response.data)["game_id"]
+def test_an_empty_post_moves_bots_but_never_the_human(client):
+    """An empty post advances a bot; on the human's turn it does nothing."""
+    game_id = json.loads(client.post("/api/games", json={"players": ["R", "HUMAN"]}).data)[
+        "game_id"
+    ]
+    state = json.loads(client.get(f"/api/games/{game_id}/states/latest").data)
+    human = next(s["color"] for s in state["seats"] if not s["is_bot"])
+    bot_moved = False
+    while state["current_color"] != human:
+        after = json.loads(client.post(f"/api/games/{game_id}/actions", json={}).data)
+        assert len(after["action_records"]) > len(state["action_records"])
+        state, bot_moved = after, True
+    if not bot_moved:  # The human sits first: give the bot a turn to check.
+        pick = state["current_playable_actions"][0]
+        client.post(f"/api/games/{game_id}/actions", json=pick)
+        state = json.loads(client.get(f"/api/games/{game_id}/states/latest").data)
+        while state["current_color"] != human:
+            after = json.loads(client.post(f"/api/games/{game_id}/actions", json={}).data)
+            assert len(after["action_records"]) > len(state["action_records"])
+            state = after
 
-    data_before_res = client.get(f"/api/games/{game_id}/states/latest")
-    data_before = json.loads(data_before_res.data)
+    again = json.loads(client.post(f"/api/games/{game_id}/actions", json={}).data)
+    assert again["state_index"] == state["state_index"]
+    assert again["current_color"] == human
 
-    after_action_res = client.post(f"/api/games/{game_id}/actions", json={})
-    assert after_action_res.status_code == 200
-    data_after = json.loads(after_action_res.data)
 
-    # Check if game state progressed, e.g., turn changed or actions list grew
-    assert len(data_after["action_records"]) > len(data_before["action_records"])
+def test_racing_bot_advances_answer_with_the_stored_game(client, monkeypatch):
+    """Two "advance" posts that loaded the same state: the one that saves
+    second hits the unique (game, index) key and gets the stored game back
+    instead of a 500."""
+    from sqlalchemy.exc import IntegrityError
+
+    from catanatron.web import api
+
+    game_id = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)[
+        "game_id"
+    ]
+    before = json.loads(client.get(f"/api/games/{game_id}/states/latest").data)
+
+    def lost_the_race(game):
+        raise IntegrityError("INSERT INTO game_actions", {}, Exception("UNIQUE"))
+
+    monkeypatch.setattr(api, "upsert_game_state", lost_the_race)
+    response = client.post(f"/api/games/{game_id}/actions", json={})
+    assert response.status_code == 200
+    assert json.loads(response.data)["state_index"] == before["state_index"]
 
 
 def test_repeated_bot_actions_advance_latest_state(client):
@@ -335,6 +365,33 @@ def test_asking_for_a_seat_hides_the_other_hands(client):
     assert f"P{theirs}_NUM_RESOURCES_IN_HAND" in data["player_state"]
 
 
+def test_as_human_shows_only_the_human_players_hand(client):
+    game_id = json.loads(
+        client.post("/api/games", json={"players": ["R", "HUMAN"]}).data
+    )["game_id"]
+    data = json.loads(client.get(f"/api/games/{game_id}/states/latest?as=HUMAN").data)
+    human = next(s["color"] for s in data["seats"] if not s["is_bot"])
+    mine = data["colors"].index(human)
+    bot = (mine + 1) % len(data["colors"])
+    state = data["player_state"]
+    assert f"P{mine}_WOOD_IN_HAND" in state
+    assert f"P{mine}_KNIGHT_IN_HAND" in state
+    # The bot's hand, development cards included, shows only as counts.
+    for hidden in ("WOOD_IN_HAND", "KNIGHT_IN_HAND", "VICTORY_POINT_IN_HAND", "ACTUAL_VICTORY_POINTS"):
+        assert f"P{bot}_{hidden}" not in state
+    assert f"P{bot}_NUM_RESOURCES_IN_HAND" in state
+    assert f"P{bot}_NUM_DEVELOPMENT_CARDS_IN_HAND" in state
+
+
+def test_as_human_watches_as_a_spectator_when_no_one_is_human(client):
+    game_id = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)[
+        "game_id"
+    ]
+    data = json.loads(client.get(f"/api/games/{game_id}/states/latest?as=HUMAN").data)
+    assert "P0_WOOD_IN_HAND" in data["player_state"]
+    assert "P1_WOOD_IN_HAND" in data["player_state"]
+
+
 def test_asking_for_a_seat_that_is_not_playing_is_a_400(client):
     game_id = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)[
         "game_id"
@@ -515,3 +572,85 @@ def test_human_seat_is_not_a_bot_after_reload(client):
     with client.application.app_context():
         game = get_game_state(game_id)
         assert [p.is_bot for p in game.state.players].count(False) == 1
+
+
+def test_delete_game_removes_it_and_its_log(app, client):
+    keep = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)["game_id"]
+    doomed = json.loads(client.post("/api/games", json={"players": ["R", "R"]}).data)["game_id"]
+    for game_id in (keep, doomed):
+        _play_a_while(client, game_id, ticks=5)
+
+    assert client.delete(f"/api/games/{doomed}").status_code == 204
+
+    listed = [g["game_id"] for g in json.loads(client.get("/api/games").data)]
+    assert doomed not in listed and keep in listed
+    assert client.get(f"/api/games/{doomed}/states/latest").status_code == 404
+    assert client.get(f"/api/games/{doomed}/states/2").status_code == 404
+    # The other game, log included, is untouched.
+    assert client.get(f"/api/games/{keep}/states/2").status_code == 200
+
+    from catanatron.web.models import GameActivity, StoredAction, db
+
+    with app.app_context():
+        for table in (StoredAction, GameActivity):
+            assert db.session.query(table).filter_by(uuid=doomed).count() == 0
+            assert db.session.query(table).filter_by(uuid=keep).count() > 0
+
+
+def test_delete_unknown_game_is_a_404(client):
+    assert client.delete("/api/games/nope").status_code == 404
+
+
+def test_stronger_catanatron_is_seatable(client):
+    by_key = {e["key"]: e for e in json.loads(client.get("/api/players").data)}
+    assert by_key["CATANATRON_PLUS"]["name"] == "Catanatron+"
+    assert by_key["CATANATRON_PLUS"]["is_bot"] is True
+    response = client.post("/api/games", json={"players": ["HUMAN", "CATANATRON_PLUS"]})
+    assert response.status_code == 200
+
+
+def test_terminal_human_is_not_offered_or_seatable(client):
+    keys = {e["key"] for e in json.loads(client.get("/api/players").data)}
+    assert "H" not in keys
+    response = client.post("/api/games", json={"players": ["H", "CATANATRON"]})
+    assert response.status_code == 400
+
+
+# ===== trades a human can't take =====
+def _offer_to_a_human(human_has_sheep):
+    from catanatron.models.enums import Action, ActionPrompt, ActionType
+    from catanatron.models.player import SimplePlayer
+    from catanatron.web.players import WebHumanPlayer
+    from tests.test_trade_policy import freqdeck, game_ready_to_trade, give
+
+    players = [SimplePlayer(Color.RED), WebHumanPlayer(Color.BLUE)]
+    game = game_ready_to_trade(players, offerer_index=0)
+    offerer, human = game.state.colors
+    give(game.state, offerer, wheat=1)
+    if human_has_sheep:
+        give(game.state, human, sheep=1)
+    game.execute(
+        Action(offerer, ActionType.OFFER_TRADE, tuple(freqdeck(wheat=1) + freqdeck(sheep=1)))
+    )
+    assert game.state.current_prompt == ActionPrompt.DECIDE_TRADE
+    return game, human
+
+
+def test_a_trade_the_human_cannot_take_is_refused_for_them():
+    from catanatron.models.enums import ActionPrompt, ActionType
+    from catanatron.web.api import pass_on_trades_you_cannot_take
+
+    game, human = _offer_to_a_human(human_has_sheep=False)
+    assert pass_on_trades_you_cannot_take(game)
+    assert game.state.current_prompt != ActionPrompt.DECIDE_TRADE
+    last = game.state.action_records[-1].action
+    assert (last.color, last.action_type) == (human, ActionType.REJECT_TRADE)
+
+
+def test_a_trade_the_human_can_take_waits_for_them():
+    from catanatron.models.enums import ActionPrompt
+    from catanatron.web.api import pass_on_trades_you_cannot_take
+
+    game, _ = _offer_to_a_human(human_has_sheep=True)
+    assert not pass_on_trades_you_cannot_take(game)
+    assert game.state.current_prompt == ActionPrompt.DECIDE_TRADE

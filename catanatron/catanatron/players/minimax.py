@@ -4,6 +4,7 @@ from typing import Any, Literal, Optional
 
 from catanatron.game import Game
 from catanatron.models.player import Player
+from catanatron.players.trade_policy import decide_trading
 from catanatron.players.tree_search_utils import expand_spectrum, list_prunned_actions
 from catanatron.players.value import (
     DEFAULT_WEIGHTS,
@@ -39,6 +40,14 @@ class AlphaBetaPlayer(Player):
 
     #: Set by subclasses/experiments that override value_function().
     use_value_function = None
+    #: If set, only accept trades worth at least this fraction of what they
+    #: give the offerer (see trade_policy.decide_trade).
+    trade_fairness = None
+    #: True: judge trades by build tempo and partner strength (trade_tempo).
+    wary_trading = False
+    #: False reproduces the old, broken chance nodes (see
+    #: tree_search_utils.execute_spectrum), for benchmarking only.
+    exact_outcomes = True
 
     @property
     def value_fn_builder_name(self):
@@ -53,6 +62,22 @@ class AlphaBetaPlayer(Player):
         return game.playable_actions
 
     def decide(self, game: Game, playable_actions):
+        value_fn = get_value_fn(
+            self.value_fn_builder_name,
+            self.params.weights,
+            self.value_function if self.use_value_function else None,
+        )
+        trade = decide_trading(
+            game,
+            self.color,
+            value_fn,
+            playable_actions,
+            fairness=self.trade_fairness,
+            wary=self.wary_trading,
+        )
+        if trade is not None:
+            return trade
+
         actions = self.get_actions(game)
         if len(actions) == 1:
             return actions[0]
@@ -98,7 +123,7 @@ class AlphaBetaPlayer(Player):
 
         maximizingPlayer = game.state.current_color() == self.color
         actions = self.get_actions(game)  # list of actions.
-        action_outcomes = expand_spectrum(game, actions)  # action => (game, proba)[]
+        action_outcomes = expand_spectrum(game, actions, self.exact_outcomes)  # action => (game, proba)[]
 
         if maximizingPlayer:
             best_action = None
@@ -252,7 +277,7 @@ class SameTurnAlphaBetaPlayer(AlphaBetaPlayer):
             return None, value
 
         actions = self.get_actions(game)  # list of actions.
-        action_outcomes = expand_spectrum(game, actions)  # action => (game, proba)[]
+        action_outcomes = expand_spectrum(game, actions, self.exact_outcomes)  # action => (game, proba)[]
 
         best_action = None
         best_value = float("-inf")

@@ -1,0 +1,74 @@
+@use "../variables.scss";
+
+.rob-victim-dialog {
+  .MuiDialogTitle-root {
+    font-family: variables.$display-font;
+    font-weight: 800;
+    text-align: center;
+    padding-bottom: 4px;
+  }
+
+  .victims {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 4px;
+  }
+
+  .victim {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid variables.$parchment-edge;
+    border-left: 6px solid var(--player-color);
+    border-radius: 10px;
+    background: rgb(255 255 255 / 55%);
+    color: variables.$ink;
+    font: inherit;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: transform 0.1s, box-shadow 0.15s;
+
+    &:hover,
+    &:focus-visible {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgb(0 0 0 / 18%);
+      outline: none;
+    }
+
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      background: var(--player-color);
+      border: 1.5px solid #2a1d12;
+    }
+    .who {
+      font-weight: 800;
+      small {
+        font-weight: 600;
+        color: variables.$ink-soft;
+      }
+    }
+    .cards {
+      margin-left: auto;
+      color: variables.$ink-soft;
+      font-weight: 700;
+    }
+    .vps {
+      min-width: 44px;
+      text-align: right;
+      font-family: variables.$display-font;
+      font-weight: 800;
+      font-size: 1.15rem;
+      small {
+        font-family: variables.$body-font;
+        font-size: 0.6rem;
+        margin-left: 2px;
+        color: variables.$ink-soft;
+      }
+    }
+  }
+}

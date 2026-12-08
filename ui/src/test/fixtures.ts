@@ -75,6 +75,9 @@ export function makeGameState(
     current_color: "BLUE",
     winning_color: null,
     current_prompt: "PLAY_TURN",
+    is_resolving_trade: false,
+    current_trade: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    acceptees: [false, false],
     player_state: {
       ...makePlayerState(0),
       ...makePlayerState(1),

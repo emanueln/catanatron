@@ -1,15 +1,51 @@
 @use "../variables.scss";
 
 .state-summary {
-  height: 60px;
-  width: 100%;
-  max-width: variables.$sm-breakpoint;
+  @include variables.parchment-panel;
+  position: relative;
+
+  .board-hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -44px;
+    margin: 0 auto;
+    width: fit-content;
+    max-width: calc(100% - 16px);
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: #2a1d12;
+    color: #fbf4e4;
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-align: center;
+    box-shadow: 0 3px 10px rgb(0 0 0 / 35%);
+    pointer-events: none;
+    animation: hint-in 0.25s ease-out;
+  }
+
+  .hand-gains {
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    width: fit-content;
+    top: -22px;
+    font-size: 1.05rem;
+    padding: 6px 16px;
+  }
+
+  flex-shrink: 0;
+  min-height: 70px;
+  width: calc(100% - 2 * #{variables.$sm-gutter});
+  max-width: 640px;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: variables.$sm-gutter;
-  padding: variables.$sm-gutter;
+  padding: 6px variables.$sm-gutter;
+  border-radius: 14px 14px 0 0;
+  border-bottom: none;
 
   .MuiButton-root {
     flex-shrink: 0;
@@ -18,52 +54,139 @@
   .resource-cards {
     flex: 1;
     min-width: 0;
+    padding-top: 6px;
   }
 
   .open-drawer-btn {
-    color: white;
+    color: variables.$ink;
     min-width: 0;
   }
 }
 
-$btn-height: 60px;
+$btn-height: 56px;
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 .actions-toolbar {
-  height: $btn-height + 2 * variables.$sm-gutter;
-  width: 100%;
-  max-width: variables.$sm-breakpoint;
-  margin-left: auto;
-  margin-right: auto;
+  flex-shrink: 0; // the board gives way, never the controls
+  width: calc(100% - 2 * #{variables.$sm-gutter});
+  max-width: 640px;
+  min-height: $btn-height + 2 * variables.$sm-gutter;
+  margin: 0 auto variables.$sm-gutter;
   padding: variables.$sm-gutter;
   display: flex;
   justify-content: space-between;
   gap: variables.$sm-gutter;
+  background: linear-gradient(180deg, #7a4e2a, #5f3c1e);
+  border: 1px solid #3f2812;
+  border-radius: 0 0 14px 14px;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 25%);
 
-  button {
-    min-width: 60px;
-    width: 100px;
+  > .MuiButton-root,
+  > .prompt {
+    flex: 1;
+  }
+
+  .MuiButton-root {
+    min-width: 0;
+    height: $btn-height;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    font-size: 0.78rem;
+    line-height: 1.1;
+    text-transform: none;
+    white-space: nowrap;
+    padding-left: 4px;
+    padding-right: 4px;
+
+    .MuiButton-startIcon {
+      margin: 0;
+    }
+    &.Mui-disabled {
+      background: rgb(255 255 255 / 12%);
+      color: rgb(255 248 236 / 45%);
+    }
+  }
+
+  .main-action {
+    flex: 1.4;
+    font-size: 0.95rem;
+  }
+
+  .prompt {
     height: $btn-height;
   }
 
-  .confirm-btn {
-    width: 100%;
-  }
-
   .action-popover {
-    z-index: 1;
-
+    z-index: 5;
     overflow: auto;
     max-height: calc(100% - #{$btn-height});
     margin-bottom: 10px;
   }
 
-  .MuiButton-label {
+  // ===== Offer answered: pick a partner
+  .trade-responses {
+    @include variables.parchment-panel;
+    flex: 1;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
 
-    .MuiButton-startIcon {
-      margin: 0;
+    .trade-summary {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 12px;
+      font-size: 0.9rem;
     }
+    .trade-accepted {
+      color: variables.$ink-soft;
+      font-size: 0.8rem;
+    }
+    .trade-buttons {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      .MuiButton-root {
+        height: 40px;
+        flex-direction: row;
+        font-size: 0.85rem;
+      }
+    }
+  }
+}
+
+// Build menu: name on the left, cost on the right.
+.option-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 220px;
+  .option-detail {
+    letter-spacing: 1px;
+  }
+}
+
+.actions-toolbar .incoming-offer {
+  border: 2px solid #3d6b35;
+}
+
+// Waiting on you to roll: the button breathes until you do.
+.actions-toolbar .main-action.attention:not(.Mui-disabled) {
+  animation: roll-me 1.4s ease-in-out infinite;
+}
+@keyframes roll-me {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(255 214 120 / 0%);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgb(255 214 120 / 55%), 0 0 18px 4px rgb(255 214 120 / 35%);
   }
 }

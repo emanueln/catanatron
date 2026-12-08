@@ -1,63 +1,17 @@
 @use "../variables.scss";
 
-.RED {
-  background: variables.$red;
-}
-.BLUE {
-  background: variables.$blue;
-}
-.ORANGE {
-  background: variables.$orange;
-}
-.WHITE {
-  background: variables.$white;
-}
+// Text colors for anything keyed by player color.
 .RED.foreground {
   color: variables.$red;
-  background: #00000000;
 }
 .BLUE.foreground {
   color: variables.$blue;
-  background: #00000000;
 }
 .ORANGE.foreground {
-  color: variables.$orange;
-  background: #00000000;
+  color: #c96d05;
 }
 .WHITE.foreground {
-  color: white;
-  background: #00000000;
-}
-
-// ===== Number Tokens
-.number-token,
-.port {
-  width: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.8rem;
-  font-weight: bold;
-
-  position: relative;
-}
-
-@media screen and (min-width: variables.$sm-breakpoint) {
-  .number-token,
-  .port {
-    font-size: 1.3rem;
-  }
-}
-
-.MuiPaper-elevation3.number-token {
-  background: variables.$dark-gray;
-  color: white;
-}
-
-.MuiPaper-elevation3.robber {
-  background: #6b6b6b;
-  position: absolute;
-  font-size: 100%;
+  color: variables.$ink-soft;
 }
 
 // ===== Tiles
@@ -66,7 +20,18 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  transform: scale(1.02);
+  transform: scale(1.015);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 3px 2px rgb(0 0 0 / 22%));
+}
+.tile.tile-water,
+.tile.tile-port {
+  filter: none;
+}
+// Above the land, so the piers reach the coast; below roads and buildings.
+.tile.tile-port {
+  z-index: 1;
 }
 
 // ===== Edges
@@ -74,68 +39,74 @@
   position: absolute;
   display: flex;
   justify-content: center;
-}
-.road {
-  position: absolute;
-  border: 1px solid variables.$dark-gray;
-  width: 100%;
-  height: 100%;
-  border-radius: 2px;
+  height: 9px;
+  z-index: 1;
 }
 @media screen and (min-width: variables.$sm-breakpoint) {
   .edge {
-    height: 12px; // stroke
+    height: 12px;
+  }
+}
+.road {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border: 2px solid #2a1d12;
+  border-radius: 4px;
+  box-shadow: 0 2px 2px rgb(0 0 0 / 35%), inset 0 2px 0 rgb(255 255 255 / 30%);
+  &.RED {
+    background: variables.$red;
+  }
+  &.BLUE {
+    background: variables.$blue;
+  }
+  &.ORANGE {
+    background: variables.$orange;
+  }
+  &.WHITE {
+    background: variables.$white;
   }
 }
 
 // ===== Nodes
 .node {
   position: absolute;
-  height: 10px;
-  width: 10px;
-
   display: flex;
   justify-content: center;
   align-items: center;
+  z-index: 2;
+}
+.piece {
+  position: absolute;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 40%));
 }
 .settlement {
-  width: 80%;
-  height: 80%;
+  width: 78%;
+  height: 78%;
 }
 .city {
-  width: 100%;
-  height: 100%;
-}
-.settlement,
-.city {
-  border-radius: 4px; // mimic Paper
-  border: 2px solid variables.$dark-gray;
+  width: 115%;
+  height: 115%;
 }
 
-.BLUE.city {
-  border: 4px solid variables.$blue;
-  background: variables.$dark-gray;
-}
-.RED.city {
-  border: 4px solid variables.$red;
-  background: variables.$dark-gray;
-}
-.ORANGE.city {
-  border: 4px solid variables.$orange;
-  background: variables.$dark-gray;
-}
-.WHITE.city {
-  border: 4px solid variables.$white;
-  background: variables.$dark-gray;
+// ===== Robber
+.robber {
+  position: absolute;
+  transform: translate(-50%, -55%);
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 35%));
 }
 
-// Taken from https://codepen.io/peeke/pen/BjxXZa.
+// ===== Placement hints
 .pulse {
   cursor: pointer;
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translateX(-50%) translateY(-50%);
+  z-index: 4;
 
   &:after {
     content: "";
@@ -145,31 +116,127 @@
     display: block;
     width: 100%;
     height: 100%;
-    background-color: white;
-    border-radius: 4px;
-    box-shadow: 0 0 8px rgba(0, 0, 0, 0.3);
-    animation: pulse-dot 1.25s cubic-bezier(0.455, 0.03, 0.515, 0.955) -0.4s infinite;
+    background-color: rgb(255 255 255 / 85%);
+    border: 2px solid #2a1d12;
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px rgb(255 255 255 / 30%), 0 2px 4px rgb(0 0 0 / 40%);
+    animation: pulse-dot 1.1s ease-in-out infinite;
   }
 }
 
 @keyframes pulse-dot {
-  0% {
-    transform: scale(0.8);
+  0%,
+  100% {
+    transform: scale(0.75);
   }
   50% {
     transform: scale(1);
   }
-  100% {
-    transform: scale(0.8);
-  }
 }
 
 .edge .pulse {
-  width: 90%;
-  height: 90%;
+  width: 22px;
+  height: 22px;
+  &:after {
+    border-radius: 50%;
+  }
 }
 
 .node .pulse {
-  width: 75%;
-  height: 75%;
+  width: 55%;
+  height: 55%;
+}
+
+// ===== Pieces arriving
+// New pieces drop in (a settlement turning into a city remounts too).
+.piece {
+  animation: piece-drop 0.4s cubic-bezier(0.3, 1.5, 0.6, 1) both;
+}
+@keyframes piece-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-40%) scale(1.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.road {
+  animation: road-grow 0.35s ease-out both;
+}
+@keyframes road-grow {
+  from {
+    transform: scaleX(0.1);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+// What the others built since your last turn: a ring that flares when it
+// appears and stays until your turn ends. White with a dark edge, so it
+// reads on every terrain.
+.node.fresh::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150%;
+  height: 150%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2.5px solid #fffdf5;
+  box-shadow:
+    0 0 0 1.5px rgb(42 29 18 / 70%),
+    inset 0 0 0 1.5px rgb(42 29 18 / 45%),
+    0 0 10px 2px rgb(255 250 230 / 70%);
+  pointer-events: none;
+  animation: fresh-flare 1.4s ease-out both;
+}
+@keyframes fresh-flare {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.edge.fresh .road {
+  box-shadow:
+    0 0 0 2px #fffdf5,
+    0 0 0 3.5px rgb(42 29 18 / 65%),
+    0 0 10px 2px rgb(255 250 230 / 70%);
+}
+
+// ===== Coast (drawn under the land tiles)
+// Each layer is drawn solid, then faded as a whole, so overlapping hexes
+// don't stack into darker patches.
+.shore-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  &.shallows {
+    opacity: 0.2;
+    .shore {
+      transform: scale(1.42);
+      background: #9fe3ee;
+    }
+  }
+  &.sand .shore {
+    transform: scale(1.13);
+    background: linear-gradient(160deg, #ecd9a6, #d8bf84);
+  }
+}
+.shore {
+  position: absolute;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
 }

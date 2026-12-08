@@ -21,17 +21,55 @@ import {
 } from "../utils/apiClient";
 
 import "./HomePage.scss";
+import SavedGames from "../components/SavedGames";
 
 const MAP_TEMPLATES: MapTemplate[] = ["BASE", "MINI", "TOURNAMENT"];
 const PLAYER_COLORS = ["RED", "BLUE", "ORANGE", "WHITE"] as const;
 
+function RuleToggle({
+  label,
+  help,
+  checked,
+  onChange,
+}: {
+  label: string;
+  help: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="rule-toggle">
+      <label>
+        <Checkbox
+          className="inline-switch"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <span>{label}</span>
+      </label>
+      <Tooltip title={help} arrow enterTouchDelay={0} leaveTouchDelay={3000}>
+        <IconButton size="small" className="help-button" aria-label={`${label} help`}>
+          <HelpOutlineRoundedIcon fontSize="inherit" />
+        </IconButton>
+      </Tooltip>
+    </div>
+  );
+}
+
 export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [mapTemplate, setMapTemplate] = useState<MapTemplate>("BASE");
-  const [vpsToWin, setVpsToWin] = useState(15);
-  const [discardLimit, setDiscardLimit] = useState(9);
-  const [friendlyRobber, setFriendlyRobber] = useState(true);
-  const [players, setPlayers] = useState<PlayerKey[]>(["HUMAN", "CATANATRON"]);
+  const [vpsToWin, setVpsToWin] = useState(10);
+  const [discardLimit, setDiscardLimit] = useState(7);
+  // Not in the official rules, so off unless asked for.
+  const [friendlyRobber, setFriendlyRobber] = useState(false);
+  const [startingCardsFromBoth, setStartingCardsFromBoth] = useState(false);
+  const [players, setPlayers] = useState<PlayerKey[]>([
+    "HUMAN",
+    "CATANATRON_PLUS",
+    "CATANATRON_PLUS",
+    "CATANATRON_PLUS",
+  ]);
   const [available, setAvailable] = useState<PlayerEntry[]>([]);
   const navigate = useNavigate();
 
@@ -88,6 +126,7 @@ export default function HomePage() {
       vpsToWin,
       discardLimit,
       friendlyRobber,
+      startingCardsFromBoth,
     });
     setLoading(false);
     navigate("/games/" + gameId);
@@ -99,7 +138,7 @@ export default function HomePage() {
         <h1 className="logo">Catanatron</h1>
         {!loading ? (
           <div className="setup-card">
-            <p className="setup-note">Open hands. Random discard choice.</p>
+            <p className="setup-note">Official rules, hidden hands. House rules are optional.</p>
 
             <div className="control-group">
               <div className="control-header">
@@ -154,34 +193,24 @@ export default function HomePage() {
                   onChange={(_, value) => setDiscardLimit(value as number)}
                 />
               </div>
+            </div>
 
-              <div className="control-group compact-control switch-control">
-                <div className="control-header">
-                  <span className="inline-title">
-                    Friendly Robber
-                    <Tooltip
-                      title="Prevent robber placement on tiles touching opponents with 2 victory points."
-                      arrow
-                      enterTouchDelay={0}
-                      leaveTouchDelay={3000}
-                    >
-                      <IconButton
-                        size="small"
-                        className="help-button"
-                        aria-label="Friendly Robber help"
-                      >
-                        <HelpOutlineRoundedIcon fontSize="inherit" />
-                      </IconButton>
-                    </Tooltip>
-                  </span>
-                  <strong>{friendlyRobber ? "On" : "Off"}</strong>
-                </div>
-                <Checkbox
-                  className="inline-switch"
+            <div className="control-group">
+              <div className="control-header">
+                <span>House rules</span>
+              </div>
+              <div className="rule-toggles">
+                <RuleToggle
+                  label="Friendly Robber"
+                  help="Players with 2 or fewer points are protected: the robber can't go on their tiles. Early on, that can leave only the desert and your own tiles."
                   checked={friendlyRobber}
-                  onChange={(event) =>
-                    setFriendlyRobber(event.target.checked)
-                  }
+                  onChange={setFriendlyRobber}
+                />
+                <RuleToggle
+                  label="Starting cards from both settlements"
+                  help="Normally only your second starting settlement pays out, one card per resource it borders. With this on, your first one does too."
+                  checked={startingCardsFromBoth}
+                  onChange={setStartingCardsFromBoth}
                 />
               </div>
             </div>
@@ -210,7 +239,10 @@ export default function HomePage() {
                     <Select
                       size="small"
                       fullWidth
-                      value={player}
+                      // Until the list of players arrives, show nothing
+                      // rather than a value the menu doesn't have yet.
+                      value={available.some((o) => o.key === player) ? player : ""}
+                      displayEmpty
                       onChange={(event) =>
                         handlePlayerChange(
                           index,
@@ -271,6 +303,7 @@ export default function HomePage() {
             size={60}
           />
         )}
+        {!loading && <SavedGames />}
         <div className="page-end-spacer" aria-hidden="true" />
       </div>
     </div>

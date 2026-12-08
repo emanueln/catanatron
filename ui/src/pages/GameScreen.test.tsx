@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -89,13 +89,13 @@ test("loads a persisted API state into the real gameplay controls", async () => 
   renderGameScreen();
 
   expect(await screen.findByTestId("board")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "ROLL" })).toBeEnabled();
-  expect(screen.getAllByTitle("Victory Points").length).toBeGreaterThan(0);
+  expect(screen.getByRole("button", { name: "Roll" })).toBeEnabled();
+  expect(screen.getAllByTitle(/^Victory Points/).length).toBeGreaterThan(0);
   expect(screen.getByTestId("state-index")).toHaveTextContent("12");
   expect(getState).toHaveBeenCalledWith("game-123", undefined);
-  // Spectator by default: every request carries the perspective, so it is set
-  // before the first fetch rather than passed at each call site.
-  expect(setPerspective).toHaveBeenCalledWith(null);
+  // The human's seat by default: every request carries the perspective, so
+  // it is set before the first fetch rather than passed at each call site.
+  expect(setPerspective).toHaveBeenCalledWith("HUMAN");
   expect(postAction).not.toHaveBeenCalled();
 });
 
@@ -127,7 +127,7 @@ test("advances a persisted bot turn and publishes the returned state", async () 
   });
 
   expect(screen.getByTestId("state-index")).toHaveTextContent("13");
-  expect(screen.getByRole("button", { name: "ROLL" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Roll" })).toBeEnabled();
   expect(dispatchSnackbar).toHaveBeenCalledOnce();
 });
 
@@ -144,5 +144,38 @@ test("loads a historical state without advancing bots in replay mode", async () 
   expect(screen.getByTestId("state-index")).toHaveTextContent("7");
   expect(getState).toHaveBeenCalledWith("game-123", "7");
   expect(postAction).not.toHaveBeenCalled();
-  expect(screen.queryByRole("button", { name: "ROLL" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Roll" })).not.toBeInTheDocument();
+});
+
+test("a road, settlement or city you picked can be cancelled", async () => {
+  const state = makeGameState({
+    current_playable_actions: [
+      ["BLUE", "BUILD_SETTLEMENT", 3],
+      ["BLUE", "BUILD_ROAD", [3, 4]],
+      ["BLUE", "END_TURN", null],
+    ] as GameState["current_playable_actions"],
+  });
+  state.player_state[`P${state.colors.indexOf("BLUE")}_HAS_ROLLED`] = true;
+  vi.mocked(getState).mockResolvedValue(state);
+  renderGameScreen();
+  await screen.findByTestId("board");
+
+  fireEvent.click(screen.getByRole("link", { name: "Build" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /Settlement/ }));
+  expect(screen.getByRole("button", { name: "Cancel settlement" })).toBeInTheDocument();
+
+  // Picking another build replaces it rather than adding to it.
+  fireEvent.click(screen.getByRole("link", { name: "Build" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /Road/ }));
+  expect(screen.getByRole("button", { name: "Cancel road" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Cancel settlement" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel road" }));
+  expect(screen.queryByRole("button", { name: /^Cancel/ })).toBeNull();
+
+  fireEvent.click(screen.getByRole("link", { name: "Build" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /Settlement/ }));
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.queryByRole("button", { name: /^Cancel/ })).toBeNull();
+  expect(postAction).not.toHaveBeenCalled();
 });

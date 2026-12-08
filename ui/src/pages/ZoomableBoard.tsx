@@ -13,6 +13,7 @@ import type { CatanState } from "../store";
 import { useParams } from "react-router-dom";
 import ACTIONS from "../actions";
 import Board from "./Board";
+import RobVictimDialog from "../components/RobVictimDialog";
 import type { GameAction, TileCoordinate } from "../utils/api.types";
 
 /**
@@ -122,27 +123,34 @@ export default function ZoomableBoard({ replayMode }: ZoomableBoardProps) {
     }),
     []
   );
+  const [robChoices, setRobChoices] = useState<GameAction[] | null>(null);
+  const sendAction = useCallback(
+    (action: GameAction) => {
+      postAction(gameId, action).then((gameState) => {
+        dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
+      });
+    },
+    [gameId, dispatch]
+  );
   const handleTileClick = useCallback(
-    memoize((coordinate: TileCoordinate) => {
-      console.log("Clicked Tile ", coordinate);
-      if (state.isMovingRobber) {
-        // Find the "MOVE_ROBBER" action in current_playable_actions that
-        // corresponds to the tile coordinate selected by the user
-        const matchingAction = gameState.current_playable_actions.find(
-          (action) =>
-            action[1] === "MOVE_ROBBER" &&
-            action[2][0].every(
-              (val: number, index: number) => val === coordinate[index],
-            ),
-        );
-        if (matchingAction) {
-          postAction(gameId, matchingAction).then((gameState) => {
-            dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
-          });
-        }
+    (coordinate: TileCoordinate) => {
+      if (!state.isMovingRobber) return;
+      // One MOVE_ROBBER action per player who could be robbed on this tile
+      // (or a single one with no victim).
+      const matching = gameState.current_playable_actions.filter(
+        (action) =>
+          action[1] === "MOVE_ROBBER" &&
+          action[2][0].every(
+            (val: number, index: number) => val === coordinate[index],
+          ),
+      );
+      if (matching.length > 1) {
+        setRobChoices(matching);
+      } else if (matching.length === 1) {
+        sendAction(matching[0]);
       }
-    }),
-    [state.isMovingRobber]
+    },
+    [state.isMovingRobber, gameState, sendAction]
   );
 
   const nodeActions = replayMode ? {} : buildNodeActions(state);
@@ -184,6 +192,15 @@ export default function ZoomableBoard({ replayMode }: ZoomableBoardProps) {
           />
         </TransformComponent>
       </div>
+      <RobVictimDialog
+        choices={robChoices}
+        gameState={gameState}
+        onCancel={() => setRobChoices(null)}
+        onChoose={(action) => {
+          setRobChoices(null);
+          sendAction(action);
+        }}
+      />
     </TransformWrapper>
   );
 }

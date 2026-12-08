@@ -13,6 +13,7 @@ import { getState } from "../utils/apiClient";
 import AnalysisBox from "../components/AnalysisBox";
 import { Divider } from "@mui/material";
 import ReplayBox from "../components/ReplayBox";
+import GameHeader from "../components/GameHeader";
 
 function ReplayScreen() {
   const { gameId } = useParams();
@@ -58,7 +59,7 @@ function ReplayScreen() {
 
   return (
     <main>
-      <h1 className="logo">Catanatron</h1>
+      <GameHeader />
       <ZoomableBoard replayMode={true} />
       <LeftDrawer />
       <RightDrawer>

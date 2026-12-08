@@ -9,6 +9,7 @@ request.
 from dataclasses import dataclass
 
 from catanatron.players.minimax import AlphaBetaPlayer
+from catanatron.players.strong import StrongCatanatron
 from catanatron.players.value import ValueFunctionPlayer
 from catanatron.registry import REGISTRY
 
@@ -36,11 +37,13 @@ class WebHumanPlayer(ValueFunctionPlayer):
 def register_web_players(registry=REGISTRY):
     """Register the web-facing player keys. Idempotent.
 
-    Only two: a human seat, and Catanatron itself (AlphaBeta with prunning,
-    which is a distinct configuration and the product's name for it). The
-    other builtins are already registered under their own keys, so aliasing
-    them here would just show duplicates in the UI's dropdown.
+    A human seat, Catanatron itself (AlphaBeta with prunning, which is a
+    distinct configuration and the product's name for it), and Catanatron+,
+    the stronger variant. The other builtins are already registered under
+    their own keys, so aliasing them here would just show duplicates in the
+    UI's dropdown.
     """
     registry.register("CATANATRON", Catanatron, replace=True)
+    registry.register("CATANATRON_PLUS", StrongCatanatron, replace=True)
     registry.register("HUMAN", WebHumanPlayer, replace=True)
     return registry

@@ -11,7 +11,12 @@ from catanatron.models.actions import generate_playable_actions
 from catanatron.models.enums import Action, ActionPrompt, ActionRecord, ActionType
 from catanatron.state import State
 from catanatron.apply_action import apply_action
-from catanatron.state_functions import player_key, player_has_rolled
+from catanatron.models.decks import freqdeck_contains
+from catanatron.state_functions import (
+    get_player_freqdeck,
+    player_has_rolled,
+    player_key,
+)
 from catanatron.models.map import CatanMap, NumberPlacement
 from catanatron.models.player import Color, Player
 from catanatron.observer import GameObserver
@@ -29,6 +34,9 @@ def is_valid_action(playable_actions, state: State, action: Action) -> bool:
             and state.current_prompt == ActionPrompt.PLAY_TURN
             and player_has_rolled(state, action.color)
             and is_valid_trade(action.value)
+            and freqdeck_contains(
+                get_player_freqdeck(state, action.color), list(action.value[:5])
+            )
         )
 
     return action in playable_actions
@@ -74,6 +82,7 @@ class Game:
         seed: Optional[int] = None,
         discard_limit: int = 7,
         friendly_robber: bool = False,
+        starting_cards_from_both: bool = False,
         vps_to_win: int = 10,
         catan_map: Optional[CatanMap] = None,
         number_placement: NumberPlacement = "official_spiral",
@@ -85,6 +94,9 @@ class Game:
             players (List[Player]): list of players, should be at most 4.
             seed (int, optional): Random seed to use (for reproducing games). Defaults to None.
             discard_limit (int, optional): Discard limit to use. Defaults to 7.
+            starting_cards_from_both (bool, optional): House rule: collect
+                starting resources from both initial settlements, not just
+                the second. Defaults to False.
             vps_to_win (int, optional): Victory Points needed to win. Defaults to 10.
             catan_map (CatanMap, optional): Map to use. Defaults to None.
             initialize (bool, optional): Whether to initialize. Defaults to True.
@@ -107,6 +119,7 @@ class Game:
                 catan_map,
                 discard_limit=discard_limit,
                 friendly_robber=friendly_robber,
+                starting_cards_from_both=starting_cards_from_both,
                 number_placement=number_placement,
                 rng=self.random,
             )
@@ -192,19 +205,18 @@ class Game:
     def winning_color(self) -> Union[Color, None]:
         """Gets winning color
 
+        Only the player whose turn it is can win (rulebook: Winning the Game).
+        A player who reaches the target on someone else's turn wins once their
+        own turn begins, if they still have the points.
+
         Returns:
             Union[Color, None]: Might be None if game truncated by TURNS_LIMIT
         """
-        result = None
-        for color in self.state.colors:
-            key = player_key(self.state, color)
-            if (
-                self.state.player_state[f"{key}_ACTUAL_VICTORY_POINTS"]
-                >= self.vps_to_win
-            ):
-                result = color
-
-        return result
+        color = self.state.colors[self.state.current_turn_index]
+        key = player_key(self.state, color)
+        if self.state.player_state[f"{key}_ACTUAL_VICTORY_POINTS"] >= self.vps_to_win:
+            return color
+        return None
 
     def copy(self) -> "Game":
         """Creates a copy of this Game, that can be modified without

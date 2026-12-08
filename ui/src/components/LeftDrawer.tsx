@@ -1,14 +1,15 @@
-import React, { useCallback, useContext } from "react";
+import { useCallback, useContext } from "react";
 import cn from "classnames";
 import SwipeableDrawer from "@mui/material/SwipeableDrawer";
-import Divider from "@mui/material/Divider";
 import Drawer from "@mui/material/Drawer";
 
 import Button from "@mui/material/Button";
 
 import Hidden from "./Hidden";
 import PlayerStateBox from "./PlayerStateBox";
-import { humanizeActionRecord } from "../utils/promptUtils";
+import { buildLog } from "../utils/describeAction";
+import { PLAYER_COLOR_HEX } from "../utils/resources";
+import { piecesLeft, vpBreakdown } from "../utils/tableInfo";
 import { store } from "../store";
 import ACTIONS from "../actions";
 import { getHumanColor, playerKey } from "../utils/stateUtils";
@@ -20,8 +21,10 @@ import "./LeftDrawer.scss";
 function PerspectiveToggle({ gameState }: { gameState: GameState }) {
   const { state, dispatch } = useContext(store);
   const humanColor = getHumanColor(gameState);
-  if (!humanColor) {
-    return null; // Bots only: there is no seat to sit in.
+  if (!humanColor || gameState.winning_color) {
+    // Bots only, there is no seat to sit in; or the game is over and every
+    // hand is face up anyway.
+    return null;
   }
   const seated = state.perspective !== null;
   return (
@@ -31,49 +34,64 @@ function PerspectiveToggle({ gameState }: { gameState: GameState }) {
       onClick={() =>
         dispatch({
           type: ACTIONS.SET_PERSPECTIVE,
-          data: seated ? null : humanColor,
+          data: seated ? null : "HUMAN",
         })
       }
       title={
         seated
-          ? "Showing only what your seat can see"
-          : "Showing every hand, as a spectator"
+          ? "Bots' cards, development cards included, are hidden. Click to peek at every hand."
+          : "Every hand is face up. Click to hide the bots' cards again."
       }
     >
-      {seated ? `Playing as ${humanColor}` : "Spectating"}
+      {seated ? "🙈 Bot hands hidden" : "👁 All hands visible"}
     </Button>
   );
 }
 
 function DrawerContent({ gameState }: { gameState: GameState }) {
+  const { state } = useContext(store);
+  const humanColor = getHumanColor(gameState);
   const playerSections = gameState.colors.map((color) => {
     const key = playerKey(gameState, color);
     return (
-      <React.Fragment key={color}>
-        <PlayerStateBox
-          playerState={gameState.player_state}
-          playerKey={key}
-          color={color}
-        />
-        <Divider />
-      </React.Fragment>
+      <PlayerStateBox
+        key={color}
+        playerState={gameState.player_state}
+        playerKey={key}
+        color={color}
+        isYou={color === humanColor}
+        isCurrent={color === gameState.current_color && !gameState.winning_color}
+        seatName={gameState.seats?.find((seat) => seat.color === color)?.name}
+        vps={vpBreakdown(gameState, color)}
+        pieces={piecesLeft(gameState, color)}
+        gain={color === humanColor ? undefined : state.lastGains?.byColor[color]}
+        rollIndex={state.lastGains?.stateIndex}
+      />
     );
   });
 
   return (
     <>
-      <PerspectiveToggle gameState={gameState} />
+      <div className="drawer-title">
+        <span>Players</span>
+        <PerspectiveToggle gameState={gameState} />
+      </div>
       {playerSections}
+      <div className="drawer-title">
+        <span>Game log</span>
+      </div>
       <div className="log">
-        {gameState.action_records
-          .slice()
+        {buildLog(gameState)
           .reverse()
-          .map((actionRecord, i) => (
-            <div
-              key={i}
-              className={cn("action foreground", actionRecord[0][0])}
-            >
-              {humanizeActionRecord(gameState, actionRecord)}
+          .map(({ color, who, text, index, type }) => (
+            <div key={index} className={cn("action", type.toLowerCase())}>
+              <span
+                className="log-dot"
+                style={{ background: PLAYER_COLOR_HEX[color] }}
+              />
+              <span>
+                <strong>{who}</strong> {text}
+              </span>
             </div>
           ))}
       </div>

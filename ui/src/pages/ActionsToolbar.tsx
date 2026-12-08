@@ -1,3 +1,4 @@
+import cn from "classnames";
 import React, {
   useState,
   useRef,
@@ -9,34 +10,76 @@ import memoize from "fast-memoize";
 import { Button } from "@mui/material";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
-import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
-import BuildIcon from "@mui/icons-material/Build";
+import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
+import HomeWorkIcon from "@mui/icons-material/HomeWork";
+import CasinoIcon from "@mui/icons-material/Casino";
 import NavigateNextIcon from "@mui/icons-material/NavigateNext";
+import ReplayIcon from "@mui/icons-material/Replay";
+import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
+import CloseIcon from "@mui/icons-material/Close";
 import MenuItem from "@mui/material/MenuItem";
 import ClickAwayListener from "@mui/material/ClickAwayListener";
 import Grow from "@mui/material/Grow";
 import Paper from "@mui/material/Paper";
 import Popper from "@mui/material/Popper";
 import MenuList from "@mui/material/MenuList";
-import SimCardIcon from "@mui/icons-material/SimCard";
-import { useParams } from "react-router-dom";
+import StyleIcon from "@mui/icons-material/Style";
+import { Link, useParams } from "react-router-dom";
 
 import Hidden from "../components/Hidden";
 import Prompt from "../components/Prompt";
 import ResourceCards from "../components/ResourceCards";
 import ResourceSelector from "../components/ResourceSelector";
 import DiscardPlannerDialog from "../components/DiscardPlannerDialog";
-import { store } from "../store";
+import TradeDialog from "../components/TradeDialog";
+import Dice from "../components/Dice";
+import GainsBubble from "../components/GainsBubble";
+import GameSummaryDialog from "../components/GameSummaryDialog";
+import { store, type CatanState } from "../store";
 import ACTIONS from "../actions";
-import type { GameAction, ResourceCard } from "../utils/api.types"; // Add GameState to the import, adjust path if needed
+import type {
+  Color,
+  ConfirmTradeAction,
+  GameAction,
+  GameState,
+  ResourceCard,
+} from "../utils/api.types";
 import { getHumanColor, playerKey } from "../utils/stateUtils";
 import { postAction } from "../utils/apiClient";
-import { humanizeTradeAction } from "../utils/promptUtils";
+import {
+  BUILD_COSTS,
+  colorName,
+  costIcons,
+  describeCounts,
+  freqdeckToCounts,
+  PLAYER_COLOR_HEX,
+} from "../utils/resources";
 import { useDiscardBatchSubmission } from "../hooks/useDiscardBatchSubmission";
 
 import "./ActionsToolbar.scss";
 import { useSnackbar } from "notistack";
 import { dispatchSnackbar } from "../components/Snackbar";
+
+/** What the board is waiting for you to click, if anything. */
+export function boardHint(state: CatanState, human: Color | null): string | null {
+  const gs = state.gameState;
+  if (!gs || !human || gs.winning_color || gs.current_color !== human) return null;
+  if (gs.current_prompt === "BUILD_INITIAL_SETTLEMENT") {
+    const left = gs.player_state[`${playerKey(gs, human)}_SETTLEMENTS_AVAILABLE`];
+    return `Place your ${left === 5 ? "first" : "second"} settlement on a highlighted spot`;
+  }
+  if (gs.current_prompt === "BUILD_INITIAL_ROAD") return "Place a road next to it";
+  if (state.isMovingRobber) return "Click a tile to move the robber";
+  if (state.isRoadBuilding) {
+    const n = state.freeRoadsAvailable;
+    return `Place ${n} free road${n === 1 ? "" : "s"} on highlighted edges`;
+  }
+  const esc = " · Esc to cancel";
+  if (state.isBuildingRoad) return "Click a highlighted edge for your road" + esc;
+  if (state.isBuildingSettlement) return "Click a highlighted spot for your settlement" + esc;
+  if (state.isBuildingCity) return "Click one of your settlements to make it a city" + esc;
+  return null;
+}
 
 const RESOURCE_ORDER: ResourceCard[] = [
   "WOOD",
@@ -56,6 +99,7 @@ function PlayButtons() {
   const { enqueueSnackbar, closeSnackbar } = useSnackbar();
   const [resourceSelectorOpen, setResourceSelectorOpen] = useState(false);
   const [discardPlannerOpen, setDiscardPlannerOpen] = useState(false);
+  const [tradeOpen, setTradeOpen] = useState(false);
   const { isSubmitting, submitDiscardBatch } = useDiscardBatchSubmission();
 
   const carryOutAction = useCallback(
@@ -73,6 +117,20 @@ function PlayButtons() {
     isPlayingYearOfPlenty,
     isRoadBuilding,
   } = state;
+  // Picked a road, settlement or city but changed your mind.
+  const isBuilding =
+    state.isBuildingRoad || state.isBuildingSettlement || state.isBuildingCity;
+  const cancelBuild = useCallback(() => {
+    dispatch({ type: ACTIONS.CANCEL_BUILD });
+  }, [dispatch]);
+  useEffect(() => {
+    if (!isBuilding) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") cancelBuild();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isBuilding, cancelBuild]);
   if (gameState === null) {
     return null;
   }
@@ -242,44 +300,48 @@ function PlayButtons() {
   const toggleBuildingRoad = useCallback(() => {
     dispatch({ type: ACTIONS.TOGGLE_BUILDING_ROAD });
   }, [dispatch]);
+  const costOf = (k: string) =>
+    costIcons(BUILD_COSTS.find((b) => b.key === k)!.cost);
   const buildItems = [
     {
-      label: "Development Card",
-      disabled: !buildActionTypes.has("BUY_DEVELOPMENT_CARD"),
-      onClick: buyDevCard,
-    },
-    {
-      label: "City",
-      disabled: !buildActionTypes.has("BUILD_CITY"),
-      onClick: setIsBuildingCity,
+      label: "Road",
+      detail: costOf("ROAD"),
+      disabled: !buildActionTypes.has("BUILD_ROAD"),
+      onClick: toggleBuildingRoad,
     },
     {
       label: "Settlement",
+      detail: costOf("SETTLEMENT"),
       disabled: !buildActionTypes.has("BUILD_SETTLEMENT"),
       onClick: setIsBuildingSettlement,
     },
     {
-      label: "Road",
-      disabled: !buildActionTypes.has("BUILD_ROAD"),
-      onClick: toggleBuildingRoad,
+      label: "City",
+      detail: costOf("CITY"),
+      disabled: !buildActionTypes.has("BUILD_CITY"),
+      onClick: setIsBuildingCity,
+    },
+    {
+      label: "Development Card",
+      detail: costOf("DEVELOPMENT_CARD"),
+      disabled: !buildActionTypes.has("BUY_DEVELOPMENT_CARD"),
+      onClick: buyDevCard,
     },
   ];
 
-  const tradeActions = gameState.current_playable_actions.filter(
-    (action) => action[1] === "MARITIME_TRADE",
+  const hasRolled = !!gameState.player_state[`${key}_HAS_ROLLED`];
+  const canTrade =
+    gameState.current_prompt === "PLAY_TURN" &&
+    hasRolled &&
+    !gameState.is_initial_build_phase;
+  const postTradeAction = useCallback(
+    async (action: GameAction) => {
+      const nextState = await postAction(gameId, action);
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextState });
+      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextState);
+    },
+    [gameId, dispatch, enqueueSnackbar, closeSnackbar],
   );
-  const tradeItems = React.useMemo(() => {
-    const items = tradeActions.map((action) => {
-      const label = humanizeTradeAction(action);
-      return {
-        label: label,
-        disabled: false,
-        onClick: carryOutAction(action),
-      };
-    });
-
-    return items.sort((a, b) => a.label.localeCompare(b.label));
-  }, [tradeActions, carryOutAction]);
 
   const setIsMovingRobber = useCallback(() => {
     dispatch({ type: ACTIONS.SET_IS_MOVING_ROBBER });
@@ -289,29 +351,42 @@ function PlayButtons() {
   return (
     <>
       <OptionsButton
-        disabled={playableDevCardTypes.size === 0 || isPlayingDevCard}
-        menuListId="use-menu-list"
-        icon={<SimCardIcon />}
-        items={useItems}
-      >
-        Use
-      </OptionsButton>
-      <OptionsButton
         disabled={buildActionTypes.size === 0 || isPlayingDevCard}
         menuListId="build-menu-list"
-        icon={<BuildIcon />}
+        icon={<HomeWorkIcon />}
         items={buildItems}
       >
-        Buy
+        Build
       </OptionsButton>
+      {isBuilding && (
+        <Button
+          variant="outlined"
+          color="inherit"
+          className="cancel-build"
+          startIcon={<CloseIcon />}
+          onClick={cancelBuild}
+          title="Stop placing this build (Esc)"
+        >
+          Cancel {state.isBuildingRoad ? "road" : state.isBuildingSettlement ? "settlement" : "city"}
+        </Button>
+      )}
       <OptionsButton
-        disabled={tradeItems.length === 0 || isPlayingDevCard}
-        menuListId="trade-menu-list"
-        icon={<AccountBalanceIcon />}
-        items={tradeItems}
+        disabled={playableDevCardTypes.size === 0 || isPlayingDevCard}
+        menuListId="use-menu-list"
+        icon={<StyleIcon />}
+        items={useItems}
+      >
+        Dev card
+      </OptionsButton>
+      <Button
+        variant="contained"
+        color="secondary"
+        disabled={!canTrade || isPlayingDevCard}
+        startIcon={<SwapHorizIcon />}
+        onClick={() => setTradeOpen(true)}
       >
         Trade
-      </OptionsButton>
+      </Button>
       <Button
         disabled={
           gameState.is_initial_build_phase ||
@@ -320,7 +395,10 @@ function PlayButtons() {
         }
         variant="contained"
         color="primary"
-        startIcon={<NavigateNextIcon />}
+        className={cn("main-action", {
+          attention: isRoll && !isSubmitting && !gameState.is_initial_build_phase,
+        })}
+        startIcon={isRoll ? <CasinoIcon /> : <NavigateNextIcon />}
         onClick={
           isDiscard
             ? handleOpenDiscardPlanner
@@ -334,14 +412,14 @@ function PlayButtons() {
         }
       >
         {isDiscard
-          ? "DISCARD"
+          ? "Discard"
           : isMoveRobber
-            ? "ROB"
+            ? "Move robber"
             : isPlayingYearOfPlenty || isPlayingMonopoly
-              ? "SELECT"
+              ? "Select"
               : isRoll
-                ? "ROLL"
-                : "END"}
+                ? "Roll"
+                : "End turn"}
       </Button>
       <ResourceSelector
         open={resourceSelectorOpen}
@@ -353,6 +431,13 @@ function PlayButtons() {
         options={getValidYearOfPlentyOptions()}
         onSelect={handleResourceSelection}
         mode={isPlayingMonopoly ? "monopoly" : "yearOfPlenty"}
+      />
+      <TradeDialog
+        open={tradeOpen}
+        onClose={() => setTradeOpen(false)}
+        gameState={gameState}
+        humanColor={humanColor}
+        onAction={postTradeAction}
       />
       <DiscardPlannerDialog
         open={discardPlannerOpen}
@@ -366,6 +451,131 @@ function PlayButtons() {
   );
 }
 
+/** A bot has offered a trade around the table; it's our turn to answer. */
+function IncomingOffer({ gameState }: { gameState: GameState }) {
+  const { gameId } = useParams();
+  const { dispatch } = useContext(store);
+  const { enqueueSnackbar, closeSnackbar } = useSnackbar();
+  const [busy, setBusy] = useState(false);
+  const trade = gameState.current_trade;
+  const from = gameState.colors[trade[10]];
+  const accept = gameState.current_playable_actions.find((a) => a[1] === "ACCEPT_TRADE");
+  const reject = gameState.current_playable_actions.find((a) => a[1] === "REJECT_TRADE");
+  // Can't take it anyway: show the offer briefly, then pass on our own.
+  useEffect(() => {
+    if (accept || !reject) return;
+    const timer = setTimeout(() => run(reject), 1800);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState.state_index]);
+  const run = async (action: GameAction | undefined) => {
+    if (!gameId || !action) return;
+    setBusy(true);
+    try {
+      const nextState = await postAction(gameId, action);
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextState });
+      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextState);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="trade-responses incoming-offer">
+      <div className="trade-summary">
+        <span>
+          <b style={{ color: PLAYER_COLOR_HEX[from] === "#f7f5ee" ? undefined : PLAYER_COLOR_HEX[from] }}>
+            {colorName(from)}
+          </b>{" "}
+          offers <b>{describeCounts(freqdeckToCounts(trade.slice(0, 5)))}</b>
+          {" for your "}
+          <b>{describeCounts(freqdeckToCounts(trade.slice(5, 10)))}</b>
+        </span>
+        {!accept && (
+          <span className="trade-accepted">You don't have those cards, passing…</span>
+        )}
+      </div>
+      <div className="trade-buttons">
+        <Button
+          variant="contained"
+          color="secondary"
+          disabled={busy || !accept}
+          onClick={() => run(accept)}
+        >
+          Accept
+        </Button>
+        <Button variant="outlined" color="inherit" disabled={busy} onClick={() => run(reject)}>
+          Decline
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Shown to the offering player once the bots have answered. */
+function TradeResponses({ gameState }: { gameState: GameState }) {
+  const { gameId } = useParams();
+  const { dispatch } = useContext(store);
+  const { enqueueSnackbar, closeSnackbar } = useSnackbar();
+  const [busy, setBusy] = useState(false);
+  const trade = gameState.current_trade;
+  const confirms = gameState.current_playable_actions.filter(
+    (a): a is ConfirmTradeAction => a[1] === "CONFIRM_TRADE",
+  );
+  const cancel = gameState.current_playable_actions.find(
+    (a) => a[1] === "CANCEL_TRADE",
+  );
+  const run = async (action: GameAction) => {
+    if (!gameId) return;
+    setBusy(true);
+    try {
+      const nextState = await postAction(gameId, action);
+      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextState });
+      dispatchSnackbar(enqueueSnackbar, closeSnackbar, nextState);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="trade-responses">
+      <div className="trade-summary">
+        <span>
+          Your offer: <b>{describeCounts(freqdeckToCounts(trade.slice(0, 5)))}</b>
+          {" for "}
+          <b>{describeCounts(freqdeckToCounts(trade.slice(5, 10)))}</b>
+        </span>
+        <span className="trade-accepted">
+          Accepted by {confirms.map((a) => colorName(a[2][10] as Color)).join(", ")}
+        </span>
+      </div>
+      <div className="trade-buttons">
+        {confirms.map((a) => {
+          const partner = a[2][10] as Color;
+          return (
+            <Button
+              key={partner}
+              variant="contained"
+              disabled={busy}
+              className="partner-btn"
+              style={{
+                background: PLAYER_COLOR_HEX[partner],
+                color: partner === "WHITE" ? "#3a2a1a" : "#fff",
+              }}
+              onClick={() => run(a)}
+            >
+              Trade with {colorName(partner)}
+            </Button>
+          );
+        })}
+        {cancel && (
+          <Button variant="outlined" color="inherit" disabled={busy} onClick={() => run(cancel)}>
+            Call off
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function ActionsToolbar({
   isBotThinking,
   replayMode,
@@ -375,6 +585,15 @@ export default function ActionsToolbar({
 }) {
   const { state, dispatch } = useContext(store);
   const { gameState } = state;
+  const winner = gameState?.winning_color ?? null;
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  // Open the results once, when a game we are watching ends.
+  const wasOver = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (wasOver.current === false && winner) setSummaryOpen(true);
+    if (wasOver.current === null && winner && !replayMode) setSummaryOpen(true);
+    wasOver.current = !!winner;
+  }, [winner, replayMode]);
   if (gameState === null) {
     console.error("No gameState found...");
     return null;
@@ -395,8 +614,16 @@ export default function ActionsToolbar({
 
   const botsTurn = gameState.bot_colors.includes(gameState.current_color);
   const humanColor = getHumanColor(gameState);
+  const hint = replayMode ? null : boardHint(state, humanColor);
   return (
     <>
+      {gameState.winning_color && (
+        <GameSummaryDialog
+          open={summaryOpen}
+          onClose={() => setSummaryOpen(false)}
+          gameState={gameState}
+        />
+      )}
       <div className="state-summary">
         <Hidden breakpoint={{ size: "md", direction: "up" }}>
           <Button className="open-drawer-btn" onClick={openLeftDrawer}>
@@ -409,22 +636,58 @@ export default function ActionsToolbar({
             playerKey={playerKey(gameState, humanColor)}
           />
         )}
+        {hint && <div className="board-hint" role="status">{hint}</div>}
+        {humanColor && !hint && (
+          <GainsBubble
+            className="hand-gains"
+            gain={state.lastGains?.byColor[humanColor]}
+            rollIndex={state.lastGains?.stateIndex}
+          />
+        )}
+        <Dice gameState={gameState} />
         <Hidden breakpoint={{ size: "lg", direction: "up" }}>
           <Button
             className="open-drawer-btn"
             onClick={openRightDrawer}
-            style={{ marginLeft: "auto" }}
           >
             <ChevronRightIcon />
           </Button>
         </Hidden>
       </div>
       <div className="actions-toolbar">
-        {!(botsTurn || gameState.winning_color) && !replayMode && (
-          <PlayButtons />
-        )}
+        {!(botsTurn || gameState.winning_color) &&
+          !replayMode &&
+          (gameState.current_prompt === "DECIDE_ACCEPTEES" ? (
+            <TradeResponses gameState={gameState} />
+          ) : gameState.current_prompt === "DECIDE_TRADE" ? (
+            <IncomingOffer gameState={gameState} />
+          ) : (
+            <PlayButtons />
+          ))}
         {(botsTurn || gameState.winning_color) && (
           <Prompt gameState={gameState} isBotThinking={isBotThinking} />
+        )}
+        {gameState.winning_color && (
+          <Button
+            variant="contained"
+            color="secondary"
+            startIcon={<EmojiEventsIcon />}
+            onClick={() => setSummaryOpen(true)}
+          >
+            Results
+          </Button>
+        )}
+        {gameState.winning_color && !replayMode && (
+          <Button
+            component={Link}
+            to="/"
+            variant="contained"
+            color="primary"
+            className="main-action"
+            startIcon={<ReplayIcon />}
+          >
+            New game
+          </Button>
         )}
         {/* <Button
           disabled={disabled}
@@ -445,6 +708,8 @@ export default function ActionsToolbar({
 
 type OptionItem = {
   label: string;
+  /** Shown to the right, e.g. a cost. */
+  detail?: string;
   disabled: boolean;
   onClick: (event: MouseEvent | TouchEvent) => void;
 };
@@ -546,8 +811,12 @@ function OptionsButton({
                         ) as unknown as React.MouseEventHandler
                       }
                       disabled={item.disabled}
+                      className="option-item"
                     >
-                      {item.label}
+                      <span>{item.label}</span>
+                      {item.detail && (
+                        <span className="option-detail">{item.detail}</span>
+                      )}
                     </MenuItem>
                   ))}
                 </MenuList>

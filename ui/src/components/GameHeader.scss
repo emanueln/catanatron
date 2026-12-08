@@ -1,0 +1,76 @@
+@use "../variables.scss";
+
+.game-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+
+  .logo {
+    margin: 6px 20px 0;
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+  }
+
+  .header-actions {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-40%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sound-toggle {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid variables.$parchment-edge;
+    background: variables.$parchment;
+    box-shadow: 0 2px 0 variables.$parchment-edge;
+    color: variables.$ink;
+    cursor: pointer;
+    &:hover {
+      background: #fffaf0;
+    }
+  }
+
+  .new-game-link {
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: variables.$parchment;
+    border: 1px solid variables.$parchment-edge;
+    box-shadow: 0 2px 0 variables.$parchment-edge;
+    color: variables.$ink;
+    font-weight: 800;
+    font-size: 0.8rem;
+    text-decoration: none;
+    white-space: nowrap;
+
+    &:hover {
+      background: #fffaf0;
+    }
+  }
+
+  // The right drawer is permanent (and overlaps the page) on large screens.
+  @media (min-width: variables.$lg-breakpoint) {
+    .header-actions {
+      right: 292px;
+    }
+  }
+
+  @media (max-width: variables.$sm-breakpoint) {
+    justify-content: flex-start;
+    .logo {
+      margin-left: 14px;
+      font-size: 1.3rem;
+    }
+  }
+}

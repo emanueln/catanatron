@@ -84,6 +84,16 @@ export function humanizeActionRecord(
       const label = humanizeTradeAction(action as MaritimeTradeAction);
       return `${player} TRADED ${label}`;
     }
+    case "OFFER_TRADE":
+      return `${player} OFFERED A TRADE`;
+    case "ACCEPT_TRADE":
+      return `${player} ACCEPTED THE TRADE`;
+    case "REJECT_TRADE":
+      return `${player} DECLINED THE TRADE`;
+    case "CONFIRM_TRADE":
+      return `${player} TRADED WITH ${String((action[2] as (number | string)[])[10])}`;
+    case "CANCEL_TRADE":
+      return `${player} CANCELLED THE TRADE`;
     case "END_TURN":
       return `${player} ENDED TURN`;
     default:

@@ -1,7 +1,7 @@
 import axios from "axios";
 
 import { API_URL } from "../configuration";
-import type { Color, GameAction, GameState } from "./api.types";
+import type { Color, GameAction, GameState, Seat } from "./api.types";
 
 /** A registry key, e.g. "CATANATRON" or "AB". The server decides what exists. */
 export type PlayerKey = string;
@@ -26,6 +26,28 @@ export type PlayerEntry = {
 };
 
 export type MapTemplate = "BASE" | "MINI" | "TOURNAMENT";
+
+export type SavedGame = {
+  game_id: string;
+  seats: Seat[];
+  victory_points: Partial<Record<Color, number>>;
+  vps_to_win: number;
+  num_turns: number;
+  state_index: number;
+  winning_color: Color | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+/** Saved games, most recently played first. */
+export async function listGames(): Promise<SavedGame[]> {
+  const response = await axios.get<SavedGame[]>(API_URL + "/api/games");
+  return response.data;
+}
+export async function deleteGame(gameId: string): Promise<void> {
+  await axios.delete(`${API_URL}/api/games/${gameId}`);
+}
+
 export type StateIndex = number | `${number}` | "latest";
 
 type CreateGameOptions = {
@@ -34,6 +56,8 @@ type CreateGameOptions = {
   vpsToWin: number;
   discardLimit: number;
   friendlyRobber: boolean;
+  /** House rule: both starting settlements pay out. */
+  startingCardsFromBoth?: boolean;
 };
 
 /** The players this server can seat. Replaces a hardcoded list in the UI. */
@@ -48,6 +72,7 @@ export async function createGame({
   vpsToWin,
   discardLimit,
   friendlyRobber,
+  startingCardsFromBoth = false,
 }: CreateGameOptions) {
   const response = await axios.post(API_URL + "/api/games", {
     players,
@@ -55,20 +80,23 @@ export async function createGame({
     vps_to_win: vpsToWin,
     discard_limit: discardLimit,
     friendly_robber: friendlyRobber,
+    starting_cards_from_both: startingCardsFromBoth,
   });
   return response.data.game_id;
 }
 
 /**
  * Whose eyes the server renders state through. A seat sees the other hands as
- * counts rather than cards; null watches as a spectator, every hand face up.
+ * counts rather than cards; "HUMAN" is the human player's seat (spectator
+ * once the game is over, or with no human seated); null watches as a
+ * spectator, every hand face up.
  *
  * It lives here rather than as an argument because every request carries it,
  * and a call site that forgot would silently show the whole table again.
  */
-let perspective: Color | null = null;
+let perspective: Color | "HUMAN" | null = "HUMAN";
 
-export function setPerspective(color: Color | null) {
+export function setPerspective(color: Color | "HUMAN" | null) {
   perspective = color;
 }
 

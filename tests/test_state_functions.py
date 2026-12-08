@@ -60,3 +60,32 @@ def test_defeating_your_own_largest_army_doesnt_give_more_vps():
     play_dev_card(state, Color.RED, KNIGHT)
     assert get_largest_army(state) == (Color.RED, 4)
     assert get_actual_victory_points(state, Color.RED) == 7
+
+
+def test_longest_road_vps_removed_when_tile_returns_to_supply():
+    from catanatron.state_functions import maintain_longest_road, player_key
+
+    state = State([SimplePlayer(Color.RED), SimplePlayer(Color.BLUE)])
+    key = player_key(state, Color.RED)
+    state.player_state[f"{key}_HAS_ROAD"] = True
+    state.player_state[f"{key}_VICTORY_POINTS"] = 4
+    state.player_state[f"{key}_ACTUAL_VICTORY_POINTS"] = 4
+
+    maintain_longest_road(state, Color.RED, None, {Color.RED: 3, Color.BLUE: 2})
+
+    assert state.player_state[f"{key}_HAS_ROAD"] is False
+    assert state.player_state[f"{key}_VICTORY_POINTS"] == 2
+    assert state.player_state[f"{key}_ACTUAL_VICTORY_POINTS"] == 2
+
+
+def test_starting_roads_record_their_length():
+    from catanatron.game import Game
+    from catanatron.models.player import Color, RandomPlayer
+    from catanatron.state_functions import player_key
+
+    game = Game([RandomPlayer(c) for c in (Color.RED, Color.BLUE)], seed=1)
+    while game.state.is_initial_build_phase:
+        game.play_tick()
+    for color in game.state.colors:
+        key = player_key(game.state, color)
+        assert game.state.player_state[f"{key}_LONGEST_ROAD_LENGTH"] == 1

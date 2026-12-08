@@ -27,10 +27,12 @@ test("shows every card of a hand it is allowed to read", () => {
     <ResourceCards playerState={OWN_HAND} playerKey="P0" />
   );
 
-  expect(container.querySelectorAll(".wood-cards")).toHaveLength(1);
-  expect(container.querySelectorAll(".sheep-cards")).toHaveLength(1);
-  expect(container.querySelectorAll(".hidden-cards")).toHaveLength(0);
-  expect(screen.getByTitle("1 Knight Card(s)")).toBeInTheDocument();
+  expect(container.querySelectorAll(".resource-card.wood")).toHaveLength(1);
+  expect(container.querySelectorAll(".resource-card.sheep")).toHaveLength(1);
+  expect(container.querySelectorAll(".resource-card.brick")).toHaveLength(0);
+  expect(container.querySelectorAll(".facedown-card")).toHaveLength(0);
+  expect(screen.getByTitle("2 Lumber")).toBeInTheDocument();
+  expect(screen.getByTitle("1 Knight card(s)")).toBeInTheDocument();
 });
 
 test("shows an opponent's hand as two face-down counts", () => {
@@ -38,10 +40,10 @@ test("shows an opponent's hand as two face-down counts", () => {
     <ResourceCards playerState={THEIR_HAND} playerKey="P1" />
   );
 
-  expect(container.querySelectorAll(".wood-cards")).toHaveLength(0);
-  expect(screen.getByTitle("5 Resource Card(s), face down")).toBeInTheDocument();
+  expect(container.querySelectorAll(".resource-card")).toHaveLength(0);
+  expect(screen.getByTitle("5 resource card(s), face down")).toBeInTheDocument();
   expect(
-    screen.getByTitle("2 Development Card(s), face down")
+    screen.getByTitle("2 development card(s), face down")
   ).toBeInTheDocument();
 });
 

@@ -2,7 +2,7 @@ import pytest
 
 from catanatron.models.map import MINI_MAP_TEMPLATE, CatanMap
 from catanatron.models.enums import RESOURCES
-from catanatron.models.board import Board, get_node_distances
+from catanatron.models.board import Board, get_node_distances, longest_acyclic_path
 from catanatron.models.player import Color
 
 
@@ -128,6 +128,54 @@ def test_buildable_nodes_respects_distance_two():
     nodes = board.buildable_node_ids(Color.RED)
     assert len(nodes) == 1
     assert nodes.pop() == 5
+
+
+def test_settlement_cut_survives_a_node_missing_from_the_components():
+    """A settlement on a node where an opponent has two road segments deletes
+    the component holding the node; when the node is in no component (see
+    the next test for how that happens) there is nothing to delete and the
+    cut must still succeed, appending the walks from either side."""
+    board = Board()
+    board.build_settlement(Color.RED, 10, initial_build_phase=True)
+    board.build_road(Color.RED, (10, 11))
+    board.build_road(Color.RED, (11, 12))
+    board.build_road(Color.RED, (12, 3))
+    board.build_settlement(Color.BLUE, 14, initial_build_phase=True)
+    board.build_road(Color.BLUE, (14, 13))
+    board.build_road(Color.BLUE, (13, 12))
+    # the drift: 12 is on RED's road but in none of RED's components
+    (component,) = board.connected_components[Color.RED]
+    component.discard(12)
+
+    board.build_settlement(Color.BLUE, 12)  # used to raise TypeError
+
+    assert board.buildings[12] == (Color.BLUE, "SETTLEMENT")
+    components = sorted(sorted(c) for c in board.connected_components[Color.RED])
+    assert components == [[3], [10, 11]]  # rebuilt from the roads, drift gone
+
+
+def test_a_cut_leaves_enemy_buildings_out_of_the_road_networks():
+    """How a node used to end up in no component (captured from a 4-player
+    game): a cut kept an enemy building inside the cut colour's component,
+    that colour then built a road out of the enemy node, and a later cut
+    dropped the stretch behind it. Now the networks are rebuilt without
+    enemy buildings, so the first step can no longer happen."""
+    board = Board()
+    board.build_settlement(Color.ORANGE, 0, initial_build_phase=True)
+    board.build_road(Color.ORANGE, (0, 1))
+    board.build_settlement(Color.RED, 10, initial_build_phase=True)
+    for edge in ((10, 11), (11, 12), (12, 3), (3, 4), (4, 5), (5, 0)):
+        board.build_road(Color.RED, edge)  # 5-0 ends at ORANGE's settlement
+    assert 0 not in set().union(*board.connected_components[Color.RED])
+    board.build_settlement(Color.BLUE, 14, initial_build_phase=True)
+    board.build_road(Color.BLUE, (14, 13))
+    board.build_road(Color.BLUE, (13, 12))
+    board.build_settlement(Color.BLUE, 12)  # cuts RED's road at 12
+
+    components = sorted(sorted(c) for c in board.connected_components[Color.RED])
+    assert components == [[3, 4, 5], [10, 11]]
+    buildable = {tuple(sorted(e)) for e in board.buildable_edges(Color.RED)}
+    assert (0, 20) not in buildable  # no road out of ORANGE's settlement
 
 
 def test_cant_use_enemy_roads_to_connect():
@@ -357,3 +405,132 @@ def test_many_buildings():
 
 
 # TODO: Test super long road, cut at many places, to yield 5+ component graph
+
+
+def test_road_into_enemy_settlement_counts_toward_longest_road():
+    board = Board()
+
+    board.build_settlement(Color.BLUE, 0, initial_build_phase=True)
+    board.build_settlement(Color.RED, 3, initial_build_phase=True)
+    board.build_road(Color.RED, (3, 2))
+    board.build_road(Color.RED, (2, 1))
+    board.build_road(Color.RED, (1, 0))
+
+    # The enemy settlement ends the road, but the road leading into it still counts.
+    assert board.road_lengths[Color.RED] == 3
+
+
+def test_cant_build_road_out_of_enemy_settlement_on_road_end():
+    board = Board()
+
+    # RED's road ends at node 0.
+    board.build_settlement(Color.RED, 2, initial_build_phase=True)
+    board.build_road(Color.RED, (2, 1))
+    board.build_road(Color.RED, (1, 0))
+    # BLUE reaches node 0 with its own road and settles on the end of RED's road.
+    board.build_settlement(Color.BLUE, 22, initial_build_phase=True)
+    board.build_road(Color.BLUE, (22, 20))
+    board.build_road(Color.BLUE, (20, 0))
+    board.build_settlement(Color.BLUE, 0)
+
+    assert all(0 not in c for c in board.find_connected_components(Color.RED))
+    assert not any(0 in edge for edge in board.buildable_edges(Color.RED))
+    with pytest.raises(ValueError):
+        board.build_road(Color.RED, (0, 5))
+
+
+def test_cutting_a_road_splits_networks_without_the_enemy_node():
+    board = Board()
+
+    board.build_settlement(Color.RED, 2, initial_build_phase=True)
+    for edge in [(2, 1), (1, 0), (0, 5), (5, 16)]:
+        board.build_road(Color.RED, edge)
+    board.build_settlement(Color.BLUE, 22, initial_build_phase=True)
+    board.build_road(Color.BLUE, (22, 20))
+    board.build_road(Color.BLUE, (20, 0))
+
+    board.build_settlement(Color.BLUE, 0)  # cuts RED's road in two
+
+    components = sorted(sorted(c) for c in board.find_connected_components(Color.RED))
+    assert components == [[1, 2], [5, 16]]
+    assert board.road_lengths[Color.RED] == 2
+
+def test_cut_road_does_not_allow_building_out_of_enemy_settlement():
+    board = Board()
+    board.build_settlement(Color.BLUE, 46, initial_build_phase=True)
+    board.build_settlement(Color.RED, 0, initial_build_phase=True)
+    board.build_settlement(Color.ORANGE, 6, initial_build_phase=True)
+    # RED's road ends at BLUE's settlement on 46.
+    for edge in [(0, 20), (20, 22), (22, 49), (49, 48), (48, 46)]:
+        board.build_road(Color.RED, edge)
+    assert (19, 46) not in board.buildable_edges(Color.RED)
+
+    # ORANGE cuts RED's road at 22.
+    board.build_road(Color.ORANGE, (6, 23))
+    board.build_road(Color.ORANGE, (23, 22))
+    board.build_settlement(Color.ORANGE, 22)
+
+    for component in board.find_connected_components(Color.RED):
+        assert 22 not in component
+        assert 46 not in component
+    buildable = board.buildable_edges(Color.RED)
+    assert (19, 46) not in buildable
+    assert (45, 46) not in buildable
+    with pytest.raises(ValueError):
+        board.build_road(Color.RED, (46, 45))
+
+
+def build_red_loop_around_tile(board):
+    """RED settles at 4 and builds a loop 17-15-14-37-38-39 off it."""
+    board.build_settlement(Color.RED, 4, initial_build_phase=True)
+    board.build_road(Color.RED, (4, 15))
+    for edge in [(17, 15), (15, 14), (14, 37), (37, 38), (38, 39), (39, 17)]:
+        board.build_road(Color.RED, edge)
+
+
+def test_cutting_a_loop_twice_keeps_enemy_settlements_out_of_components():
+    board = Board()
+    build_red_loop_around_tile(board)
+    board.build_settlement(Color.BLUE, 35, initial_build_phase=True)
+    board.build_road(Color.BLUE, (35, 36))
+    board.build_road(Color.BLUE, (36, 37))
+    board.build_settlement(Color.ORANGE, 42, initial_build_phase=True)
+    board.build_road(Color.ORANGE, (42, 41))
+    board.build_road(Color.ORANGE, (41, 39))
+
+    board.build_settlement(Color.BLUE, 37)  # cutting the loop disconnects nothing
+    board.build_settlement(Color.ORANGE, 39)  # leaves 38 on its own
+
+    components = board.find_connected_components(Color.RED)
+    assert sorted(sorted(c) for c in components) == [[4, 14, 15, 17], [38]]
+
+
+def test_blocking_a_road_end_after_a_loop_cut_removes_it_from_every_component():
+    board = Board()
+    build_red_loop_around_tile(board)
+    board.build_road(Color.RED, (14, 13))
+    board.build_settlement(Color.BLUE, 35, initial_build_phase=True)
+    board.build_road(Color.BLUE, (35, 36))
+    board.build_road(Color.BLUE, (36, 37))
+    board.build_settlement(Color.ORANGE, 11, initial_build_phase=True)
+    board.build_road(Color.ORANGE, (11, 12))
+    board.build_road(Color.ORANGE, (12, 13))
+
+    board.build_settlement(Color.BLUE, 37)  # cutting the loop disconnects nothing
+    board.build_settlement(Color.ORANGE, 13)  # on the end of RED's road
+
+    for component in board.find_connected_components(Color.RED):
+        assert 13 not in component
+    assert (13, 34) not in board.buildable_edges(Color.RED)
+
+
+def test_a_route_between_two_enemy_settlements_counts_every_road():
+    """Roads leading into enemy buildings at both ends all count."""
+    board = Board()
+    board.build_settlement(Color.RED, 12, initial_build_phase=True)
+    for edge in ((12, 3), (3, 4), (12, 13), (13, 14)):
+        board.build_road(Color.RED, edge)
+    board.build_settlement(Color.BLUE, 4, initial_build_phase=True)
+    board.build_settlement(Color.WHITE, 14, initial_build_phase=True)
+    (component,) = board.connected_components[Color.RED]
+    assert len(longest_acyclic_path(board, component, Color.RED)) == 4  # 4-3-12-13-14

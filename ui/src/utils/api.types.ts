@@ -15,7 +15,8 @@ export type GameActionRecord =
   | [MoveRobberAction, ResourceCard | null]
   | [BuyDevelopmentCardAction, DevelopmentCard]
   // These are deterministic and carry no extra info
-  | [BuildSettlementAction, null]
+  // Starting settlements that pay out list the cards collected.
+  | [BuildSettlementAction, ResourceCard[] | null]
   | [BuildCityAction, null]
   | [BuildRoadAction, null]
   | [PlayKnightCardAction, null]
@@ -23,6 +24,11 @@ export type GameActionRecord =
   | [PlayMonopolyAction, null]
   | [PlayYearOfPlentyAction, null]
   | [MaritimeTradeAction, null]
+  | [OfferTradeAction, null]
+  | [AcceptTradeAction, null]
+  | [RejectTradeAction, null]
+  | [ConfirmTradeAction, null]
+  | [CancelTradeAction, null]
   | [EndTurnAction, null];
 
 export type RollGameAction = [Color, "ROLL", null];
@@ -50,6 +56,15 @@ export type MaritimeTradeAction = [
   (ResourceCard | null)[],
 ];
 export type EndTurnAction = [Color, "END_TURN", null];
+/** 10 numbers: 5 resources offered, then 5 asked (engine resource order). */
+export type TradeOffer = number[];
+export type OfferTradeAction = [Color, "OFFER_TRADE", TradeOffer];
+/** The 10 numbers of the offer plus the seat index of the offering player. */
+export type AcceptTradeAction = [Color, "ACCEPT_TRADE", number[]];
+export type RejectTradeAction = [Color, "REJECT_TRADE", number[]];
+/** The 10 numbers of the offer plus the color of the chosen partner. */
+export type ConfirmTradeAction = [Color, "CONFIRM_TRADE", (number | Color)[]];
+export type CancelTradeAction = [Color, "CANCEL_TRADE", null];
 
 export type GameAction =
   | RollGameAction
@@ -64,6 +79,11 @@ export type GameAction =
   | PlayYearOfPlentyAction
   | MoveRobberAction
   | MaritimeTradeAction
+  | OfferTradeAction
+  | AcceptTradeAction
+  | RejectTradeAction
+  | ConfirmTradeAction
+  | CancelTradeAction
   | EndTurnAction;
 
 export type PlayerState = any;
@@ -122,7 +142,16 @@ export type GameEdge = {
  * legal actions, which seats are bots, and the board geometry.
  * Built by catanatron.serialization.web_view.
  */
+/** Who sits in a seat, from the server's player registry. */
+export type Seat = {
+  color: Color;
+  key: string;
+  name: string;
+  is_bot: boolean;
+};
+
 export type GameState = {
+  seats?: Seat[];
   tiles: PlacedTile[];
   adjacent_tiles: Record<string, Tile[]>;
   bot_colors: Color[];
@@ -130,6 +159,11 @@ export type GameState = {
   current_color: Color;
   winning_color: Color | null;
   current_prompt: string;
+  is_resolving_trade: boolean;
+  /** Offer on the table: 5 offered, 5 asked, offering seat index. */
+  current_trade: number[];
+  /** Per seat (in `colors` order), whether that player accepted the offer. */
+  acceptees: boolean[];
   player_state: Record<string, PlayerState>;
   action_records: GameActionRecord[];
   robber_coordinate: TileCoordinate;
@@ -150,6 +184,7 @@ export type GameState = {
     vps_to_win: number;
     discard_limit: number;
     friendly_robber: boolean;
+    starting_cards_from_both?: boolean;
   };
   num_turns: number;
   current_player_index: number;

@@ -1,12 +1,17 @@
 import React, { createContext, useReducer } from "react";
 import ACTIONS from "./actions";
 import { type Color, type GameState } from "./utils/api.types";
+import { computeRollGains, type RollGains } from "./utils/gains";
+
+export type Perspective = Color | "HUMAN" | null;
 
 export type CatanState = {
   gameState: GameState | null; // TODO
-  /** Whose eyes to see the table through. null watches as a spectator, with
+  /** Whose eyes to see the table through. "HUMAN" (the default) is the human
+   * player's seat: everyone else's cards, development cards included, show
+   * only as counts, until the game ends. null watches as a spectator, with
    * every hand face up. */
-  perspective: Color | null;
+  perspective: Perspective;
   freeRoadsAvailable: number;
   isBuildingRoad: boolean;
   isBuildingSettlement: boolean;
@@ -17,15 +22,23 @@ export type CatanState = {
   isPlayingYearOfPlenty: boolean;
   isRoadBuilding: boolean;
   isMovingRobber: boolean;
+  /** What the most recent roll gave each player, if we saw it happen. */
+  lastGains: RollGains | null;
 };
 type ReducerAction = {
   type: keyof typeof ACTIONS;
   data?: any; // TODO find exact types
 };
 
+const NOT_BUILDING = {
+  isBuildingRoad: false,
+  isBuildingSettlement: false,
+  isBuildingCity: false,
+};
+
 const initialState: CatanState = {
   gameState: null,
-  perspective: null,
+  perspective: "HUMAN",
   // UI
   isBuildingRoad: false,
   isBuildingSettlement: false,
@@ -37,6 +50,7 @@ const initialState: CatanState = {
   isRoadBuilding: false,
   freeRoadsAvailable: 0,
   isMovingRobber: false,
+  lastGains: null,
 } as const;
 
 const store = createContext<{
@@ -59,6 +73,12 @@ const StateProvider = ({ children }: { children: React.ReactNode }) => {
           return {
             ...state,
             gameState: action.data,
+            // Kept until the next roll; the popups fade out on their own.
+            lastGains:
+              computeRollGains(state.gameState, action.data) ??
+              (state.gameState?.game?.id === action.data?.game?.id
+                ? state.lastGains
+                : null),
             // Lazy way of turning these off
             isBuildingRoad: false,
             isBuildingSettlement: false,
@@ -72,12 +92,15 @@ const StateProvider = ({ children }: { children: React.ReactNode }) => {
             isPlayingYearOfPlenty: false,
             isMovingRobber: false,
           };
+        // One build at a time: picking another replaces it.
         case ACTIONS.TOGGLE_BUILDING_ROAD:
-          return { ...state, isBuildingRoad: !state.isBuildingRoad };
+          return { ...state, ...NOT_BUILDING, isBuildingRoad: !state.isBuildingRoad };
         case ACTIONS.SET_IS_BUILDING_SETTLEMENT:
-          return { ...state, isBuildingSettlement: true };
+          return { ...state, ...NOT_BUILDING, isBuildingSettlement: true };
         case ACTIONS.SET_IS_BUILDING_CITY:
-          return { ...state, isBuildingCity: true };
+          return { ...state, ...NOT_BUILDING, isBuildingCity: true };
+        case ACTIONS.CANCEL_BUILD:
+          return { ...state, ...NOT_BUILDING };
         case ACTIONS.SET_IS_PLAYING_MONOPOLY:
           return { ...state, isPlayingMonopoly: true };
         case ACTIONS.CANCEL_MONOPOLY:

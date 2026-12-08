@@ -3,10 +3,16 @@
 $dark-divider: rgb(0 0 0 / 80%);
 
 .analysis-box {
+  h3 {
+    font-family: variables.$display-font;
+    font-size: 1rem;
+    margin: 0 0 10px;
+  }
+
   .loading-indicator {
     text-align: center;
     padding: 16px;
-    color: rgba(255, 255, 255, 0.7);
+    color: variables.$ink-soft;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -22,12 +28,13 @@ $dark-divider: rgb(0 0 0 / 80%);
       padding: 8px;
       margin: 4px 0;
       border-radius: 4px;
-      background: rgba(255, 255, 255, 0.05);
-  
+      background: rgb(0 0 0 / 5%);
+      font-weight: 700;
+
       &.red { color: variables.$red; }
       &.blue { color: variables.$blue; }
-      &.white { color: variables.$white; }
-      &.orange { color: variables.$orange; }
+      &.white { color: variables.$ink-soft; }
+      &.orange { color: #c96d05; }
   
       .player-color {
         min-width: 63px;
@@ -37,7 +44,7 @@ $dark-divider: rgb(0 0 0 / 80%);
         flex-grow: 1;
         height: 20px;
         margin: 0 12px;
-        background: rgba(255, 255, 255, 0.1);
+        background: rgb(0 0 0 / 8%);
         border-radius: 4px;
         overflow: hidden;
         position: relative;
