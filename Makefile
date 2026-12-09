@@ -46,3 +46,12 @@ endif
 docs:
 	sphinx-apidoc -o docs/source catanatron/catanatron
 	sphinx-build -b html docs/source/ docs/build/html
+# Play seeded games and check the rules after every move (see catanatron/fuzz.py)
+fuzz:
+	python -m catanatron.fuzz --games 1000
+
+# Run before deploying to the home server
+check:
+	python -m pytest -q --benchmark-disable
+	python -m catanatron.fuzz --games 300
+	cd ui && npx tsc --noEmit
