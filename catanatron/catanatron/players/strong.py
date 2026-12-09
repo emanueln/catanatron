@@ -629,7 +629,10 @@ def variants():
         weights={**DEFAULT_WEIGHTS, "production": 9e13, "enemy_production": -9e13},
     )
     # Card counting (players/card_counting.py): decide from the likeliest
-    # hands given what the seat has seen, instead of everyone's real cards.
+    # hands given what the seat has seen, instead of everyone's real cards,
+    # and a fair deal of their development cards. P_COUNT (depth 3) vs 3x
+    # STRONG, which peeks: 24.3% [22.0, 26.8], 1200 games, seed 130000:
+    # fair play costs nothing measurable.
     named["C_BASE"] = _variant("C_BASE", depth=2, wary=True)
     named["C_COUNT"] = _variant("C_COUNT", depth=2, wary=True, count_cards=True)
     named["P_COUNT"] = _variant("P_COUNT", depth=3, wary=True, count_cards=True)
