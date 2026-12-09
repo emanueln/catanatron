@@ -471,6 +471,10 @@ class StrongCatanatron(AlphaBetaPlayer):
     Each habit was measured against three of the version before it, where
     an equally strong bot wins 25%: scarcity and hidden points 33.6%, wary
     trading 29.9%, exact chance nodes 28.7%, tempo 33.4%.
+
+    It doesn't peek: it counts cards like a careful human and never sees
+    other players' hands or development cards (24.3% vs the peeking
+    version, i.e. no cost).
     """
 
     LABEL = "Catanatron+"
@@ -483,6 +487,9 @@ class StrongCatanatron(AlphaBetaPlayer):
     use_value_function = True
     trade_fairness = 0.5  # only used when not trading warily
     wary_trading = True
+    #: Decide from what this seat could know: tracked resource hands and a
+    #: fair deal of opponents' development cards (players/card_counting.py).
+    count_cards = True
     strong: StrongParams = StrongParams()
 
     def value_function(self, game, p0_color):
@@ -632,7 +639,9 @@ def variants():
     # hands given what the seat has seen, instead of everyone's real cards,
     # and a fair deal of their development cards. P_COUNT (depth 3) vs 3x
     # STRONG, which peeks: 24.3% [22.0, 26.8], 1200 games, seed 130000:
-    # fair play costs nothing measurable.
+    # fair play costs nothing measurable. Now the default; STRONG_PEEK is
+    # the previous Catanatron+.
+    named["STRONG_PEEK"] = _variant("STRONG_PEEK", depth=3, wary=True)
     named["C_BASE"] = _variant("C_BASE", depth=2, wary=True)
     named["C_COUNT"] = _variant("C_COUNT", depth=2, wary=True, count_cards=True)
     named["P_COUNT"] = _variant("P_COUNT", depth=3, wary=True, count_cards=True)
@@ -654,7 +663,11 @@ def variants():
     named["STRONG_OLD"] = type(
         "STRONG_OLD",
         (StrongCatanatron,),
-        {"exact_outcomes": False, "strong": replace(StrongParams(), tempo=0.0)},
+        {
+            "exact_outcomes": False,
+            "count_cards": False,
+            "strong": replace(StrongParams(), tempo=0.0),
+        },
     )
     return named | {
         # Should match plain Catanatron (sanity check for the harness).
