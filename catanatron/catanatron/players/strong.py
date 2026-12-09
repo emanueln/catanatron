@@ -288,7 +288,9 @@ def strong_value_fn(params: StrongParams):
             start = colors.index(p0_color)
             for i, weight in _enemy_weights(game, p0_color, "leader").items():
                 enemy = colors[(start + i) % len(colors)]
-                if not state.player_state[f"{player_key(state, enemy)}_SETTLEMENTS_AVAILABLE"]:
+                if not state.player_state[
+                    f"{player_key(state, enemy)}_SETTLEMENTS_AVAILABLE"
+                ]:
                     continue
                 bonus = (
                     _port_bonus(state, enemy, sample, f"P{i}", params.deny_ports)
@@ -337,9 +339,7 @@ def strong_value_fn(params: StrongParams):
         num_buildable_nodes = len(state.board.buildable_node_ids(p0_color))
         longest_road_factor = w["longest_road"] if num_buildable_nodes == 0 else 0.1
 
-        best_enemy_vps = max(
-            _vps(state, c) for c in state.colors if c != p0_color
-        )
+        best_enemy_vps = max(_vps(state, c) for c in state.colors if c != p0_color)
 
         vps = state.player_state[f"{key}_VICTORY_POINTS"]
         if params.hidden_vps:
@@ -350,9 +350,10 @@ def strong_value_fn(params: StrongParams):
             rates = [n * sample[f"EFFECTIVE_P0_{r}_PRODUCTION"] for r in RESOURCES]
             hand_cards = [hand[f"P0_{r}_IN_HAND"] for r in RESOURCES]
             worth = None
-            if params.settlement_worth != 1.0 and state.player_state[
-                f"{key}_SETTLEMENTS_AVAILABLE"
-            ]:
+            if (
+                params.settlement_worth != 1.0
+                and state.player_state[f"{key}_SETTLEMENTS_AVAILABLE"]
+            ):
                 worth = {
                     "settlement": params.settlement_worth,
                     "far_settlement": 0.9 * params.settlement_worth,
@@ -421,9 +422,9 @@ def leader_robber_actions(game, actions):
     for i in order:
         target = colors[(start + i) % len(colors)]
         target_tiles = set()
-        for node in get_player_buildings(game.state, target, SETTLEMENT) + get_player_buildings(
-            game.state, target, CITY
-        ):
+        for node in get_player_buildings(
+            game.state, target, SETTLEMENT
+        ) + get_player_buildings(game.state, target, CITY):
             target_tiles.update(board_map.adjacent_tiles[node])
         candidates = [
             a for a in robber_moves if board_map.tiles[a.value[0]] in target_tiles
@@ -435,10 +436,7 @@ def leader_robber_actions(game, actions):
             after = game.copy()
             after.state.board.robber_coordinate = action.value[0]
             s = _production(after, me)
-            return (
-                value_production(s, f"P{i}", False)
-                - value_production(s, "P0")
-            )
+            return value_production(s, f"P{i}", False) - value_production(s, "P0")
 
         # Lowest leader production left (and least self-harm) wins; among
         # moves on that tile, steal from the leader.
@@ -446,7 +444,9 @@ def leader_robber_actions(game, actions):
         best_coordinate = ranked[0].value[0]
         on_tile = [a for a in candidates if a.value[0] == best_coordinate]
         chosen = next((a for a in on_tile if a.value[1] == target), on_tile[0])
-        return [a for a in actions if a.action_type != ActionType.MOVE_ROBBER] + [chosen]
+        return [a for a in actions if a.action_type != ActionType.MOVE_ROBBER] + [
+            chosen
+        ]
 
     return actions
 
@@ -499,7 +499,9 @@ class StrongCatanatron(AlphaBetaPlayer):
         return leader_robber_actions(game, game.playable_actions)
 
 
-def _variant(name, trade_fairness=None, depth=2, wary=False, **changes):
+def _variant(
+    name, trade_fairness=None, depth=2, wary=False, count_cards=False, **changes
+):
     strong = replace(StrongParams(), **changes)
     params_cls = dataclass(frozen=True)(
         type(
@@ -515,6 +517,7 @@ def _variant(name, trade_fairness=None, depth=2, wary=False, **changes):
             "strong": strong,
             "trade_fairness": trade_fairness,
             "wary_trading": wary,
+            "count_cards": count_cards,
             "Params": params_cls,
         },
     )
@@ -625,8 +628,15 @@ def variants():
         tempo=0.1,
         weights={**DEFAULT_WEIGHTS, "production": 9e13, "enemy_production": -9e13},
     )
+    # Card counting (players/card_counting.py): decide from the likeliest
+    # hands given what the seat has seen, instead of everyone's real cards.
+    named["C_BASE"] = _variant("C_BASE", depth=2, wary=True)
+    named["C_COUNT"] = _variant("C_COUNT", depth=2, wary=True, count_cards=True)
+    named["P_COUNT"] = _variant("P_COUNT", depth=3, wary=True, count_cards=True)
     # The previous Catanatron+, for measuring against.
-    named["STRONG_NO_TEMPO"] = _variant("STRONG_NO_TEMPO", depth=3, wary=True, tempo=0.0)
+    named["STRONG_NO_TEMPO"] = _variant(
+        "STRONG_NO_TEMPO", depth=3, wary=True, tempo=0.0
+    )
     # Wary trading (trade_tempo) on top of the previous Catanatron+
     # (P_SCARCE_HIDDEN): 29.9% vs 3x it, 1200 games, seed 40000.
     named["W_PLUS"] = _variant(
@@ -648,14 +658,20 @@ def variants():
         "S_STOCK": _variant("S_STOCK", **stock),
         "S_ROBBER": _variant("S_ROBBER", **{**stock, "robber": "leader"}),
         "S_ENEMIES_ALL": _variant("S_ENEMIES_ALL", **{**stock, "enemies": "all"}),
-        "S_ENEMIES_LEADER": _variant("S_ENEMIES_LEADER", **{**stock, "enemies": "leader"}),
+        "S_ENEMIES_LEADER": _variant(
+            "S_ENEMIES_LEADER", **{**stock, "enemies": "leader"}
+        ),
         "S_ENEMY_VPS": _variant("S_ENEMY_VPS", **{**stock, "enemy_vps": -1e13}),
         "S_FAIR_TRADES": _variant("S_FAIR_TRADES", trade_fairness=1.0, **stock),
         "S_ROBBER_LENIENT": _variant(
             "S_ROBBER_LENIENT", trade_fairness=0.5, **{**stock, "robber": "leader"}
         ),
-        "S_ROBBER_D3": _variant("S_ROBBER_D3", depth=3, **{**stock, "robber": "leader"}),
-        "S_ROBBER_D4": _variant("S_ROBBER_D4", depth=4, **{**stock, "robber": "leader"}),
+        "S_ROBBER_D3": _variant(
+            "S_ROBBER_D3", depth=3, **{**stock, "robber": "leader"}
+        ),
+        "S_ROBBER_D4": _variant(
+            "S_ROBBER_D4", depth=4, **{**stock, "robber": "leader"}
+        ),
         "S_DISCARD": _variant(
             "S_DISCARD", **{**stock, "discard_per_card": -1e3, "discard_scaled": True}
         ),

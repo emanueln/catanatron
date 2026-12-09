@@ -48,6 +48,9 @@ class AlphaBetaPlayer(Player):
     #: False reproduces the old, broken chance nodes (see
     #: tree_search_utils.execute_spectrum), for benchmarking only.
     exact_outcomes = True
+    #: True: decide from what this seat can know about other hands (card
+    #: counting, players/card_counting.py) instead of the real cards.
+    count_cards = False
 
     @property
     def value_fn_builder_name(self):
@@ -62,6 +65,13 @@ class AlphaBetaPlayer(Player):
         return game.playable_actions
 
     def decide(self, game: Game, playable_actions):
+        if self.count_cards:
+            from catanatron.players.card_counting import CardCounter, perceived_game
+
+            if getattr(self, "_card_counter", None) is None:
+                self._card_counter = CardCounter(self.color)
+            game = perceived_game(game, self._card_counter)
+
         value_fn = get_value_fn(
             self.value_fn_builder_name,
             self.params.weights,
@@ -123,7 +133,9 @@ class AlphaBetaPlayer(Player):
 
         maximizingPlayer = game.state.current_color() == self.color
         actions = self.get_actions(game)  # list of actions.
-        action_outcomes = expand_spectrum(game, actions, self.exact_outcomes)  # action => (game, proba)[]
+        action_outcomes = expand_spectrum(
+            game, actions, self.exact_outcomes
+        )  # action => (game, proba)[]
 
         if maximizingPlayer:
             best_action = None
@@ -277,7 +289,9 @@ class SameTurnAlphaBetaPlayer(AlphaBetaPlayer):
             return None, value
 
         actions = self.get_actions(game)  # list of actions.
-        action_outcomes = expand_spectrum(game, actions, self.exact_outcomes)  # action => (game, proba)[]
+        action_outcomes = expand_spectrum(
+            game, actions, self.exact_outcomes
+        )  # action => (game, proba)[]
 
         best_action = None
         best_value = float("-inf")
