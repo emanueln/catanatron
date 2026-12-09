@@ -21,9 +21,9 @@ export type RollGains = {
  */
 export function computeRollGains(
   prev: GameState | null,
-  next: GameState,
+  next: GameState | null,
 ): RollGains | null {
-  if (!prev || next.state_index !== prev.state_index + 1) return null;
+  if (!prev || !next || next.state_index !== prev.state_index + 1) return null;
   if (prev.game?.id !== next.game?.id) return null;
   const last = next.action_records[next.action_records.length - 1];
   if (!last) return null;

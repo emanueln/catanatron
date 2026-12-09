@@ -150,6 +150,8 @@ export default function TradeDialog({
     try {
       await onAction([humanColor, "OFFER_TRADE", value]);
       onClose();
+    } catch {
+      // Error snackbar is shown by onAction; keep dialog open so the user can adjust or retry.
     } finally {
       setBusy(false);
     }
@@ -159,6 +161,8 @@ export default function TradeDialog({
     setBusy(true);
     try {
       await onAction(action);
+    } catch {
+      // Error snackbar is shown by onAction.
     } finally {
       setBusy(false);
     }

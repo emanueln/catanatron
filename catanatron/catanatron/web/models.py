@@ -44,6 +44,7 @@ from sqlalchemy import (
     String,
     create_engine,
 )
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, declarative_base
 from flask_sqlalchemy import SQLAlchemy
 from flask import abort
@@ -151,6 +152,12 @@ def upsert_game_state(game: Game, session_param=None):
             head_state=document,
         )
         session.add(stored)
+    elif head < stored.head_index:
+        raise IntegrityError(
+            "upsert_game_state",
+            {"head": head, "stored_head": stored.head_index},
+            ValueError("cannot rewind stored head_index"),
+        )
 
     for index in range(stored.head_index, head):
         record = game.state.action_records[index]

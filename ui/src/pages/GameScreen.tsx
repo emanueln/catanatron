@@ -75,7 +75,10 @@ function GameScreen({ replayMode }: { replayMode: boolean }) {
 
     let cancelled = false;
     setLoadError(null);
-    if (prevGameIdRef.current !== gameId) {
+    if (
+      prevGameIdRef.current !== gameId ||
+      (state.gameState && state.gameState.game?.id !== gameId)
+    ) {
       prevGameIdRef.current = gameId;
       dispatch({ type: ACTIONS.SET_GAME_STATE, data: null });
     }
@@ -123,63 +126,73 @@ function GameScreen({ replayMode }: { replayMode: boolean }) {
   useEffect(() => () => void (document.title = "Catanatron"), []);
 
   // Maybe kick off next query?
+  // Key on game id + state_index rather than the gameState object reference so
+  // refetching the same state on a perspective toggle doesn't cancel and double-POST.
+  const currentGameState = state.gameState;
+  const loadedGameId = currentGameState?.game?.id;
+  const loadedStateIndex = currentGameState?.state_index;
+  const isBotTurn = Boolean(
+    currentGameState &&
+      loadedGameId === gameId &&
+      currentGameState.bot_colors.includes(currentGameState.current_color) &&
+      !currentGameState.winning_color
+  );
   useEffect(() => {
-    if (!state.gameState || replayMode || !gameId) {
+    if (!currentGameState || replayMode || !gameId || !isBotTurn) {
       return;
     }
-    if (
-      state.gameState.bot_colors.includes(state.gameState.current_color) &&
-      !state.gameState.winning_color
-    ) {
-      let cancelled = false;
-      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
-      // Make bot click next action, once the one on screen has been seen.
-      const pace = paceFor(state.gameState);
-      (async () => {
-        setIsBotThinking(true);
-        const start = Date.now();
-        try {
-          const gameState = await postAction(gameId);
+    // Make bot click next action, once the one on screen has been seen.
+    const pace = paceFor(currentGameState);
+    (async () => {
+      setIsBotThinking(true);
+      const start = Date.now();
+      try {
+        const gameState = await postAction(gameId);
+        if (cancelled) {
+          return;
+        }
+        const requestTime = Date.now() - start;
+        timeoutId = setTimeout(() => {
           if (cancelled) {
             return;
           }
-          const requestTime = Date.now() - start;
-          timeoutId = setTimeout(() => {
-            if (cancelled) {
-              return;
-            }
-            // simulate thinking
-            setIsBotThinking(false);
-            dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
-            if (getHumanColor(gameState)) {
-              dispatchSnackbar(enqueueSnackbar, closeSnackbar, gameState);
-            }
-          }, Math.max(0, pace - requestTime));
-        } catch (err: any) {
-          if (!cancelled) {
-            setIsBotThinking(false);
-            enqueueSnackbar(
-              err?.response?.data?.description ||
-                err?.message ||
-                "Failed to advance bot turn.",
-              { variant: "error" }
-            );
+          // simulate thinking
+          setIsBotThinking(false);
+          dispatch({ type: ACTIONS.SET_GAME_STATE, data: gameState });
+          if (getHumanColor(gameState)) {
+            dispatchSnackbar(enqueueSnackbar, closeSnackbar, gameState);
           }
+        }, Math.max(0, pace - requestTime));
+      } catch (err: any) {
+        if (!cancelled) {
+          setIsBotThinking(false);
+          enqueueSnackbar(
+            err?.response?.data?.description ||
+              err?.message ||
+              "Failed to advance bot turn.",
+            { variant: "error" }
+          );
         }
-      })();
+      }
+    })();
 
-      return () => {
-        cancelled = true;
-        if (timeoutId !== undefined) {
-          clearTimeout(timeoutId);
-        }
-      };
-    }
+    return () => {
+      cancelled = true;
+      setIsBotThinking(false);
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     gameId,
     replayMode,
-    state.gameState,
+    loadedGameId,
+    loadedStateIndex,
+    isBotTurn,
     dispatch,
     enqueueSnackbar,
     closeSnackbar,

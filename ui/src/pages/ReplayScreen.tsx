@@ -9,7 +9,7 @@ import LeftDrawer from "../components/LeftDrawer";
 import RightDrawer from "../components/RightDrawer";
 import { store } from "../store";
 import ACTIONS from "../actions";
-import { getState } from "../utils/apiClient";
+import { getState, setPerspective } from "../utils/apiClient";
 import AnalysisBox from "../components/AnalysisBox";
 import { Divider } from "@mui/material";
 import ReplayBox from "../components/ReplayBox";
@@ -27,6 +27,8 @@ function ReplayScreen() {
   useEffect(() => {
     if (!gameId) return;
 
+    setStateIndex(0);
+    dispatch({ type: ACTIONS.SET_GAME_STATE, data: null });
     let cancelled = false;
     (async () => {
       try {
@@ -42,13 +44,14 @@ function ReplayScreen() {
     return () => {
       cancelled = true;
     };
-  }, [gameId]);
+  }, [gameId, dispatch]);
 
   useEffect(() => {
     if (!gameId) {
       return;
     }
 
+    setPerspective(state.perspective);
     let cancelled = false;
     (async () => {
       try {
@@ -64,7 +67,7 @@ function ReplayScreen() {
     return () => {
       cancelled = true;
     };
-  }, [gameId, stateIndex, dispatch]);
+  }, [gameId, stateIndex, state.perspective, dispatch]);
 
   if (!state.gameState) {
     return (

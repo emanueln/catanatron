@@ -1,6 +1,7 @@
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import { useMediaQuery, useTheme } from "@mui/material";
+import { useSnackbar } from "notistack";
 
 import useWindowSize from "../utils/useWindowSize";
 
@@ -94,17 +95,35 @@ export default function ZoomableBoard({ replayMode }: ZoomableBoardProps) {
   const isMobile = useMediaQuery(theme.breakpoints.up("md"));
   const [show, setShow] = useState(false);
   const [robChoices, setRobChoices] = useState<GameAction[] | null>(null);
+  const busyRef = useRef(false);
+  const { enqueueSnackbar } = useSnackbar();
   const gameState = state.gameState;
+
+  useEffect(() => {
+    setRobChoices(null);
+  }, [gameState?.state_index, state.isMovingRobber]);
 
   const sendAction = useCallback(
     async (action: GameAction) => {
-      if (!gameId) {
+      if (!gameId || busyRef.current) {
         return;
       }
-      const nextGameState = await postAction(gameId, action);
-      dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
+      busyRef.current = true;
+      try {
+        const nextGameState = await postAction(gameId, action);
+        dispatch({ type: ACTIONS.SET_GAME_STATE, data: nextGameState });
+      } catch (err: any) {
+        enqueueSnackbar(
+          err?.response?.data?.description ||
+            err?.message ||
+            "Action failed.",
+          { variant: "error" }
+        );
+      } finally {
+        busyRef.current = false;
+      }
     },
-    [gameId, dispatch]
+    [gameId, dispatch, enqueueSnackbar]
   );
 
   const buildOnNodeClick = useCallback(
@@ -125,7 +144,7 @@ export default function ZoomableBoard({ replayMode }: ZoomableBoardProps) {
   );
   const handleTileClick = useCallback(
     (coordinate: TileCoordinate) => {
-      if (!state.isMovingRobber || !gameState) return;
+      if (replayMode || !state.isMovingRobber || !gameState) return;
       // One MOVE_ROBBER action per player who could be robbed on this tile
       // (or a single one with no victim).
       const matching = gameState.current_playable_actions.filter(
@@ -161,7 +180,7 @@ export default function ZoomableBoard({ replayMode }: ZoomableBoardProps) {
   const nodeActions = replayMode ? {} : buildNodeActions(state);
   const edgeActions = replayMode ? {} : buildEdgeActions(state);
   const robberCoordinates = new Set(
-    state.isMovingRobber
+    !replayMode && state.isMovingRobber
       ? gameState.current_playable_actions
           .filter((action) => action[1] === "MOVE_ROBBER")
           .map((action) => `${action[2][0]}`)

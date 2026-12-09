@@ -32,6 +32,7 @@ def is_valid_action(playable_actions, state: State, action: Action) -> bool:
         return (
             state.current_color() == action.color
             and state.current_prompt == ActionPrompt.PLAY_TURN
+            and not state.is_road_building
             and player_has_rolled(state, action.color)
             and is_valid_trade(action.value)
             and freqdeck_contains(
@@ -46,6 +47,13 @@ def is_valid_trade(action_value):
     """Checks the value of a OFFER_TRADE does not
     give away resources or trade matching resources.
     """
+    if not isinstance(action_value, (tuple, list)) or len(action_value) != 10:
+        return False
+    if any(
+        not isinstance(count, int) or isinstance(count, bool) or count < 0
+        for count in action_value
+    ):
+        return False
     offering = action_value[:5]
     asking = action_value[5:]
     if sum(offering) == 0 or sum(asking) == 0:

@@ -11,6 +11,7 @@ import ReplayScreen from "./ReplayScreen";
 
 vi.mock("../utils/apiClient", () => ({
   getState: vi.fn(),
+  setPerspective: vi.fn(),
 }));
 vi.mock("./ZoomableBoard", () => ({
   default: () => <div data-testid="board">Board</div>,

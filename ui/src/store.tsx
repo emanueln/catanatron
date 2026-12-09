@@ -99,11 +99,11 @@ const StateProvider = ({ children }: { children: React.ReactNode }) => {
         case ACTIONS.CANCEL_BUILD:
           return { ...state, ...NOT_BUILDING };
         case ACTIONS.SET_IS_PLAYING_MONOPOLY:
-          return { ...state, isPlayingMonopoly: true };
+          return { ...state, ...NOT_BUILDING, isPlayingMonopoly: true };
         case ACTIONS.CANCEL_MONOPOLY:
           return { ...state, isPlayingMonopoly: false };
         case ACTIONS.SET_IS_PLAYING_YEAR_OF_PLENTY:
-          return { ...state, isPlayingYearOfPlenty: true };
+          return { ...state, ...NOT_BUILDING, isPlayingYearOfPlenty: true };
         case ACTIONS.CANCEL_YEAR_OF_PLENTY:
           return { ...state, isPlayingYearOfPlenty: false };
         case ACTIONS.PLAY_ROAD_BUILDING:

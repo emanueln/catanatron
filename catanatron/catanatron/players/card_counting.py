@@ -133,6 +133,36 @@ class CardCounter:
         if any(any(d) for d in diff):
             self._public_change(diff)
 
+        index = self._shadow.color_to_index
+        if action.action_type == ActionType.OFFER_TRADE:
+            seat = index[action.color]
+            offered = action.value[:5]
+            self._filter_worlds(
+                lambda w: all(w[seat][r] >= offered[r] for r in range(5))
+            )
+        elif action.action_type == ActionType.ACCEPT_TRADE:
+            seat = index[action.color]
+            asked = action.value[5:10]
+            self._filter_worlds(
+                lambda w: all(w[seat][r] >= asked[r] for r in range(5))
+            )
+        elif action.action_type == ActionType.PLAY_MONOPOLY:
+            seat = index[action.color]
+            r = RESOURCES.index(action.value)
+            self._filter_worlds(
+                lambda w: all(
+                    w[s][r] == 0 for s in range(len(w)) if s != seat
+                )
+            )
+
+    def _filter_worlds(self, predicate):
+        kept = {w: p for w, p in self.worlds.items() if predicate(w)}
+        if kept:
+            if len(kept) != len(self.worlds):
+                self._set(kept)
+        else:
+            self.contradictions += 1
+
     def _public_change(self, diff):
         shifted = {}
         for world, weight in self.worlds.items():
@@ -232,8 +262,10 @@ def _deal_development_cards(game, state, own):
             unseen.remove(card)
 
     # Seeded by the decision, not the game's random stream, so looking
-    # doesn't change how the game plays out.
-    rng = random.Random(f"{game.id}-{len(state.action_records)}-{own}")
+    # doesn't change how the game plays out. Prefer game.seed over game.id
+    # so two runs with the same seed stay reproducible.
+    seed_key = game.seed if game.seed is not None else game.id
+    rng = random.Random(f"{seed_key}-{len(state.action_records)}-{own}")
     rng.shuffle(unseen)
     others = [seat for seat in seats if seat != own]
     held = {
@@ -244,15 +276,32 @@ def _deal_development_cards(game, state, own):
     for seat in others:
         dealt[seat], unseen = unseen[: held[seat]], unseen[held[seat] :]
     # Nobody sits on enough hidden points to have won already.
+    rooms = {
+        seat: max(game.vps_to_win - 1 - ps[f"P{seat}_VICTORY_POINTS"], 0)
+        for seat in others
+    }
     for seat in others:
-        room = max(game.vps_to_win - 1 - ps[f"P{seat}_VICTORY_POINTS"], 0)
         hand = dealt[seat]
-        while hand.count(VICTORY_POINT) > room:
-            swap = next((i for i, c in enumerate(unseen) if c != VICTORY_POINT), None)
-            if swap is None:
-                break
+        while hand.count(VICTORY_POINT) > rooms[seat]:
             i = hand.index(VICTORY_POINT)
-            hand[i], unseen[swap] = unseen[swap], hand[i]
+            swap = next((k for k, c in enumerate(unseen) if c != VICTORY_POINT), None)
+            if swap is not None:
+                hand[i], unseen[swap] = unseen[swap], hand[i]
+                continue
+            swapped = False
+            for other in others:
+                if other == seat or dealt[other].count(VICTORY_POINT) >= rooms[other]:
+                    continue
+                k = next(
+                    (idx for idx, c in enumerate(dealt[other]) if c != VICTORY_POINT),
+                    None,
+                )
+                if k is not None:
+                    hand[i], dealt[other][k] = dealt[other][k], hand[i]
+                    swapped = True
+                    break
+            if not swapped:
+                break
 
     for seat in others:
         for card in DEVELOPMENT_CARDS:

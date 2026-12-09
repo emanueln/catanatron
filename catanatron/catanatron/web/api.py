@@ -142,7 +142,17 @@ def list_games_endpoint():
             for i, color in enumerate(doc["colors"])
         }
         vps_to_win = doc["game"]["vps_to_win"]
-        winner = next((c for c, v in actual_vps.items() if v >= vps_to_win), None)
+        turn_index = doc.get("current_turn_index", 0)
+        turn_color = (
+            doc["colors"][turn_index]
+            if 0 <= turn_index < len(doc["colors"])
+            else None
+        )
+        winner = (
+            turn_color
+            if turn_color is not None and actual_vps.get(turn_color, 0) >= vps_to_win
+            else None
+        )
         has_human = any(not s["is_bot"] for s in seats)
         if winner is None and has_human:
             # Don't leak bots' hidden VP development cards on active games.
@@ -230,9 +240,10 @@ def post_action_endpoint(game_id):
     payload = request.get_json(silent=True)
     body_is_empty = (not request.data) or payload is None or payload == {}
     try:
+        changed = False
         if game.state.current_player().is_bot:
             game.play_tick()
-            upsert_game_state(game)
+            changed = True
         elif body_is_empty:
             # "Advance the bots" arrived on a human's turn: two such requests
             # can race (a second tab, a doubled effect), and the second must
@@ -244,8 +255,10 @@ def post_action_endpoint(game_id):
                 game.execute(action)
             except (ValueError, KeyError, IndexError, TypeError) as error:
                 abort(400, description=f"Invalid action: {error}")
-            upsert_game_state(game)
+            changed = True
         if pass_on_trades_you_cannot_take(game):
+            changed = True
+        if changed:
             upsert_game_state(game)
     except IntegrityError:
         # A concurrent request saved this move first (both loaded the same

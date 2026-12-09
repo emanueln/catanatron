@@ -117,6 +117,7 @@ def can_offer_now(state, color) -> bool:
         state.current_prompt != ActionPrompt.PLAY_TURN
         or state.is_initial_build_phase
         or state.is_resolving_trade
+        or state.is_road_building
         or not player_has_rolled(state, color)
         or offered_this_turn(state, color)
     )
