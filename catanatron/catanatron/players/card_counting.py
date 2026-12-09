@@ -1,4 +1,4 @@
-"""Card counting: what a player can know about everyone's resource cards.
+"""Card counting: what a player can know about everyone's cards.
 
 Catan hides hands, but almost every change to them happens in the open:
 dice payouts, builds, purchases, bank and player trades, discards, Year of
@@ -13,10 +13,18 @@ it they held. Public moves shift every combination the same way, and drop
 any that would leave someone with a negative count: a player spending ore
 proves they had it. The true hands are always among the combinations.
 
+Development cards need no bookkeeping: how many each player holds and
+every card played are public, and nothing else is ever revealed, so the
+cards a seat hasn't seen (the deck and the other players' hands) are one
+pool, any arrangement of it equally likely. The only exception is a win:
+nobody can be holding enough Victory Point cards to have already won,
+since they would have claimed it on their turn.
+
 ``perceived_game`` gives a copy of the game in which the other players
-hold the most likely combination instead of their real cards, so a bot can
-search, trade and rob from what it could know rather than from a peek.
-(Opponents' development cards are not covered here.)
+hold the most likely resource combination and a fair deal of development
+cards from the unseen pool (the deck reshuffled from what's left), so a
+bot can search, trade and rob from what it could know rather than from a
+peek: it can't foresee an opponent's knight, or count their hidden points.
 
 The counter is rebuilt from the game's action log when it has to be (the
 web server builds a fresh player on every request), and otherwise just
@@ -27,7 +35,13 @@ import random
 from collections import defaultdict
 
 from catanatron.apply_action import apply_action
-from catanatron.models.enums import RESOURCES, ActionType
+from catanatron.models.decks import starting_devcard_bank
+from catanatron.models.enums import (
+    DEVELOPMENT_CARDS,
+    RESOURCES,
+    VICTORY_POINT,
+    ActionType,
+)
 from catanatron.state import State
 
 #: Combinations kept at most; the least likely are dropped beyond this.
@@ -188,16 +202,65 @@ class CardCounter:
 
 
 def perceived_game(game, counter):
-    """A copy of ``game`` where the other seats hold the counter's likeliest
-    hands. Hand sizes and the bank are unchanged (both are public)."""
+    """A copy of ``game`` as ``counter``'s seat could picture it: the other
+    seats hold the likeliest resource hands and a fair deal of development
+    cards. Hand sizes, played cards and the bank are unchanged (all public).
+    """
     counter.update(game)
-    world = counter.most_likely()
     copy = game.copy()
-    ps = copy.state.player_state
-    own = copy.state.color_to_index[counter.color]
-    for seat, hand in enumerate(world):
+    state = copy.state
+    ps = state.player_state
+    own = state.color_to_index[counter.color]
+    for seat, hand in enumerate(counter.most_likely()):
         if seat == own:
             continue
         for r, count in zip(RESOURCES, hand):
             ps[f"P{seat}_{r}_IN_HAND"] = count
+    _deal_development_cards(game, state, own)
     return copy
+
+
+def _deal_development_cards(game, state, own):
+    ps = state.player_state
+    seats = range(len(state.colors))
+    unseen = list(starting_devcard_bank())
+    for card in DEVELOPMENT_CARDS:
+        known = ps[f"P{own}_{card}_IN_HAND"] + sum(
+            ps[f"P{seat}_PLAYED_{card}"] for seat in seats
+        )
+        for _ in range(known):
+            unseen.remove(card)
+
+    # Seeded by the decision, not the game's random stream, so looking
+    # doesn't change how the game plays out.
+    rng = random.Random(f"{game.id}-{len(state.action_records)}-{own}")
+    rng.shuffle(unseen)
+    others = [seat for seat in seats if seat != own]
+    held = {
+        seat: sum(ps[f"P{seat}_{card}_IN_HAND"] for card in DEVELOPMENT_CARDS)
+        for seat in others
+    }
+    dealt = {}
+    for seat in others:
+        dealt[seat], unseen = unseen[: held[seat]], unseen[held[seat] :]
+    # Nobody sits on enough hidden points to have won already.
+    for seat in others:
+        room = max(game.vps_to_win - 1 - ps[f"P{seat}_VICTORY_POINTS"], 0)
+        hand = dealt[seat]
+        while hand.count(VICTORY_POINT) > room:
+            swap = next((i for i, c in enumerate(unseen) if c != VICTORY_POINT), None)
+            if swap is None:
+                break
+            i = hand.index(VICTORY_POINT)
+            hand[i], unseen[swap] = unseen[swap], hand[i]
+
+    for seat in others:
+        for card in DEVELOPMENT_CARDS:
+            count = dealt[seat].count(card)
+            ps[f"P{seat}_{card}_IN_HAND"] = count
+            if card != VICTORY_POINT:
+                ps[f"P{seat}_{card}_OWNED_AT_START"] = count > 0
+        ps[f"P{seat}_ACTUAL_VICTORY_POINTS"] = ps[f"P{seat}_VICTORY_POINTS"] + dealt[
+            seat
+        ].count(VICTORY_POINT)
+    state.development_listdeck = unseen
