@@ -6,6 +6,7 @@ import numpy as np
 
 from catanatron.game import Game, TURNS_LIMIT
 from catanatron.models.player import Color, Player, RandomPlayer
+from catanatron.models.enums import Action, ActionPrompt, ActionType
 from catanatron.models.map import build_map
 from catanatron.features import (
     create_sample,
@@ -200,11 +201,21 @@ class CatanatronEnv(gym.Env):
         return np.array([sample[i] for i in self.features], dtype=self.dtype)
 
     def _advance_until_p0_decision(self):
-        while (
-            self.game.winning_color() is None
-            and self.game.state.current_color() != self.p0.color
-        ):
-            self.game.play_tick()  # will play bot
+        while self.game.winning_color() is None:
+            if self.game.state.current_color() != self.p0.color:
+                self.game.play_tick()  # will play bot
+            elif self.game.state.current_prompt == ActionPrompt.DECIDE_TRADE:
+                # The action space has no player-to-player trades, so the
+                # agent declines offers the bots make.
+                self.game.execute(
+                    Action(
+                        self.p0.color,
+                        ActionType.REJECT_TRADE,
+                        self.game.state.current_trade,
+                    )
+                )
+            else:
+                break
 
     def render(self):
         """Render the game state.

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from catanatron import Action, Color, Game
+from catanatron.models.enums import ActionType
 from catanatron.features import create_sample
 from catanatron.game import GameAccumulator
 from catanatron.gym.board_tensor_features import create_board_tensor
@@ -19,6 +20,15 @@ from catanatron.gym.utils import (
     simple_total_return,
 )
 from catanatron.utils import format_secs
+
+
+PLAYER_TRADE_ACTIONS = {
+    ActionType.OFFER_TRADE,
+    ActionType.ACCEPT_TRADE,
+    ActionType.REJECT_TRADE,
+    ActionType.CONFIRM_TRADE,
+    ActionType.CANCEL_TRADE,
+}
 
 
 class ReinforcementLearningAccumulator(GameAccumulator):
@@ -52,6 +62,8 @@ class ReinforcementLearningAccumulator(GameAccumulator):
             self.data["board_tensors"] = []
 
     def step(self, game_before_action: Game, action: Action):
+        if action.action_type in PLAYER_TRADE_ACTIONS:
+            return  # not in the action space (bots' trades with each other)
         self.data["color_action_indices"][action.color].append(
             len(self.data["samples"])
         )
